@@ -268,6 +268,14 @@ uint64_t fChrono_GetContinuousTickMs(void);
 uint64_t fChrono_GetContinuousTickS(void);
 
 /**
+ * @brief Returns the amount of time in microseconds & seconds by type double since calling fChrono_Init().
+ * @note This functions are not re-entrant. Use critical section if needed.
+ * @retval timeLength: Time length since calling fChrono_Init() in microseconds & seconds
+ */
+double fChrono_GetTimeS(void);
+double fChrono_GetTimeMs(void);
+
+/**
  * @brief Get Tick top value.
  * 
  * @retval topValue: Tick top value

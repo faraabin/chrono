@@ -630,6 +630,26 @@ uint64_t fChrono_GetContinuousTickS(void) {
 }
 
 /**
+ * @brief 
+ * 
+ * @return float64_t 
+ */
+double fChrono_GetTimeS(void) {
+
+  return ((double)fChrono_GetContinuousTickUs()) / (double)1000000.0f;
+}
+
+/**
+ * @brief 
+ * 
+ * @return float64_t 
+ */
+double fChrono_GetTimeMs(void) {
+
+  return ((double)fChrono_GetContinuousTickUs()) / (double)1000.0f;
+}
+
+/**
  * @brief Get Tick top value.
  * 
  * @note User can get adjusted tick top value, using this function. It returns the same value that was taken from user in fChrono_Init().
