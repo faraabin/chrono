@@ -283,7 +283,7 @@ uint32_t fChrono_GetRamUsage(void);
  * @param pTickValue Pointer to a tick_t variable that will receive the raw tick value to write to the tick generator.
  * @retval result: CHRONO_OK on success, otherwise one of the CHRONO_ERROR_* codes.
  */
-chrono_res_t fChrono_SetTime(double timeS, tick_t *pTickValue);
+chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue);
 
 /** @} */ //End of SET_TIME
 
