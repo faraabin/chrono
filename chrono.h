@@ -55,10 +55,13 @@ typedef timeUs_type timeUs_t;
  */
 typedef uint8_t chrono_res_t;
 
-#define CHRONO_OK                     (0U)
-#define CHRONO_ERROR_TICK_TOP_ZERO    (1U)
-#define CHRONO_ERROR_TICK_TO_NS_ZERO  (2U)
-#define CHRONO_ERROR_TICK_PTR_ERROR   (3U)
+#define CHRONO_OK                       (0U)
+#define CHRONO_ERROR_TICK_TOP_ZERO      (1U)
+#define CHRONO_ERROR_TICK_TO_NS_ZERO    (2U)
+#define CHRONO_ERROR_TICK_PTR_ERROR     (3U)
+#define CHRONO_ERROR_NOT_INIT           (4U)
+#define CHRONO_ERROR_TIME_NEGATIVE      (5U)
+#define CHRONO_ERROR_TIME_OUT_OF_RANGE  (6U)
 
 /* Exported macro ------------------------------------------------------------*/
 /** @defgroup TIME_MACROS Time macros
@@ -249,6 +252,40 @@ bool_t fChrono_IsTickSAvailable(void);
  * @retval ram usage in byte.
  */
 uint32_t fChrono_GetRamUsage(void);
+
+/** @defgroup SET_TIME
+ *  @ingroup FUNCTIONAL_API
+ *  @brief Allows the user to compute the raw tick value needed to make the chrono module report a desired time.
+ *  @{
+ */
+
+/**
+ * @brief Computes the internal state and the raw tick value needed for the chrono module to report the
+ *        given time, and writes that raw tick value to *pTickValue.
+ * 
+ * @note This function does NOT touch the tick generator itself (no hardware register write, no call through
+ *       fpTick_t). It only updates chrono's own internal overflow counter and hands back, via pTickValue, the
+ *       raw tick value the user must write into their own tick generator right afterwards (e.g. assign it to
+ *       the hardware timer's counter register, or pass it to whatever mechanism updates the value returned by
+ *       the TICK_TYPE_FUNCTION getter). This keeps the module usable the same way regardless of CHRONO_TICK_TYPE,
+ *       and leaves any hardware-specific steps (e.g. stopping/restarting a timer before writing its counter) to
+ *       the caller.
+ * 
+ * @attention Write the returned tick value to your tick generator immediately after calling this function,
+ *            ideally inside a critical section that also guards fChrono_ContinuousMaker_Run(), so chrono's
+ *            internal state stays consistent with the actual tick value.
+ * 
+ * @attention This changes the raw tick value "under the feet" of any sChrono objects that are currently
+ *            running (elapsed/interval/timeout measurements). Their results will be invalid after this call.
+ *            Only call this right after fChrono_Init(), or make sure no measurement is in progress.
+ * 
+ * @param timeS The desired time, in seconds, as a double (e.g. 12.345). Must not be negative.
+ * @param pTickValue Pointer to a tick_t variable that will receive the raw tick value to write to the tick generator.
+ * @retval result: CHRONO_OK on success, otherwise one of the CHRONO_ERROR_* codes.
+ */
+chrono_res_t fChrono_SetTime(double timeS, tick_t *pTickValue);
+
+/** @} */ //End of SET_TIME
 
 /**
  * @brief Get current tick.

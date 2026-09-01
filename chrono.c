@@ -447,18 +447,13 @@ chrono_res_t fChrono_Init(fpTick_t fGetTickValue) {
   _chrono.MsToTickCoef = (1000000U / CHRONO_TICK_TO_NANOSECOND_COEF);
   _chrono.SecToTickCoef = (1000000000U / CHRONO_TICK_TO_NANOSECOND_COEF);
 
-  _chrono.ContinuousTickUs = 0U;
-	_chrono.ContinuousTickMs = 0U;
-	_chrono.ContinuousTickS = 0U;
-	
   _chrono.Init = TRUE;
   _chrono.InitUs = (_chrono.UsToTickCoef != 0U);
   _chrono.InitMs = (_chrono.MsToTickCoef != 0U);
   _chrono.InitSec = (_chrono.SecToTickCoef != 0U);
-  
-	START_(&_chrono.ChronoTickUs);
-	START_(&_chrono.ChronoTickMs);
-	START_(&_chrono.ChronoTickS);
+
+  _chrono.ContinuousTickUpperU32 = 0;
+  _chrono.ContinuousMakerLastTick = 0;
 
   _chrono.TickInitValue = GET_TICK_();
 
@@ -542,6 +537,63 @@ uint32_t fChrono_GetRamUsage(void) {
 	
 	return sizeof(sChronoInternal);
 }
+
+/** @defgroup SET_TIME
+ *  @ingroup FUNCTIONAL_API
+ *  @{
+ */
+
+/**
+ * @brief Computes the internal state and the raw tick value needed for the chrono module to report the
+ *        given time, and writes that raw tick value to *pTickValue.
+ * 
+ * @param timeS The desired time, in seconds, as a double. Must not be negative.
+ * @param pTickValue Pointer to a tick_t variable that will receive the raw tick value to write to the tick generator.
+ * @retval result: CHRONO_OK on success, otherwise one of the CHRONO_ERROR_* codes.
+ */
+chrono_res_t fChrono_SetTime(double timeS, tick_t *pTickValue) {
+
+  ASSERT_RETURN_(_chrono.Init, CHRONO_ERROR_NOT_INIT);          /* MISRA 2012 Rule 15.5 deviation */
+  ASSERT_NOT_NULL_RETURN_(pTickValue, CHRONO_ERROR_TICK_PTR_ERROR); /* MISRA 2012 Rule 15.5 deviation */
+
+  if (timeS < 0.0) {
+    return CHRONO_ERROR_TIME_NEGATIVE; /* MISRA 2012 Rule 15.5 deviation */
+  }
+
+  /* Number of distinct raw-tick values in one full overflow cycle (e.g. 2^32 for a 32-bit tick that tops at 0xFFFFFFFF). */
+  uint64_t periodTicks = (uint64_t)_chrono.TickTopValue + 1ULL;
+
+  /* Requested time converted to an absolute (continuous) tick count, rounded to the nearest tick. */
+  uint64_t totalTicks = (uint64_t)((timeS * (double)_chrono.SecToTickCoef) + 0.5);
+
+  uint64_t upperWord64 = totalTicks / periodTicks;
+
+  if (upperWord64 > (uint64_t)uint32_t_MAX_VALUE) {
+    return CHRONO_ERROR_TIME_OUT_OF_RANGE; /* Requested time is larger than this module can represent. */
+  }
+
+  uint32_t upperWord = (uint32_t)upperWord64;
+  tick_t   rawTick   = (tick_t)(totalTicks % periodTicks);
+
+  /* GET_TICK_() always behaves as an up-counter (it inverts down-counting hardware internally), so convert
+     rawTick back to whatever raw value the actual tick generator needs to hold. */
+#if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
+  *pTickValue = rawTick;
+#elif (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_DOWN)
+  *pTickValue = (tick_t)(_chrono.TickTopValue - rawTick);
+#else
+  *pTickValue = rawTick;
+#endif
+
+  /* Keep the continuous-maker state consistent with the raw tick the user is about to write, so the next call
+     to fChrono_GetContinuousTick() (or fChrono_ContinuousMaker_Run()) doesn't mistake this jump for an overflow. */
+  _chrono.ContinuousTickUpperU32  = upperWord;
+  _chrono.ContinuousMakerLastTick = rawTick;
+
+  return CHRONO_OK;
+}
+
+/** @} */ //End of SET_TIME
 
 /**
  * @brief Get current tick.
