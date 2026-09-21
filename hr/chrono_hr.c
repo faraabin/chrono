@@ -76,9 +76,9 @@
 # endif
 #elif (CHRONO_HR_TICK_TYPE == TICK_TYPE_FUNCTION)
 # if (CHRONO_HR_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
-#   define GET_TICK_()  (_chronoHr.GetTickValue())
+#   define GET_TICK_()  (_chronoHr.fpGetTickValue())
 # elif (CHRONO_HR_TICK_COUNTERMODE == TICK_COUNTERMODE_DOWN)
-#   define GET_TICK_()  (CHRONO_TICK_TOP_VALUE - (_chronoHr.GetTickValue()))
+#   define GET_TICK_()  (CHRONO_TICK_TOP_VALUE - (_chronoHr.fpGetTickValue()))
 # else
 #   define GET_TICK_()  ((tick_hr_t)0)
 #endif
@@ -162,7 +162,7 @@ static sChronoHrInternal _chronoHr = {
 #if (CHRONO_HR_TICK_TYPE == TICK_TYPE_VARIABLE)
   .pTickValue = NULL,
 #elif (CHRONO_HR_TICK_TYPE == TICK_TYPE_FUNCTION)
-  .GetTickValue = NULL
+  .fpGetTickValue = NULL
 #endif
 };
 
@@ -263,9 +263,9 @@ chrono_hr_res_t fChronoHr_Init(tick_hr_t(*fpTickValue)(void)) {
   
   _chronoHr.TickTopValue = CHRONO_HR_TICK_TOP_VALUE;
   _chronoHr.TickToNsCoef = CHRONO_HR_TICK_TO_NANOSECOND_COEF;
-  _chronoHr.GetTickValue = fpTickValue;
+  _chronoHr.fpGetTickValue = fpTickValue;
 
-  _chronoHr.NsToTickCoef = (1000U / CHRONO_HR_TICK_TO_NANOSECOND_COEF);
+  _chronoHr.NsToTickCoef = (1.0 / CHRONO_HR_TICK_TO_NANOSECOND_COEF);
 
   _chronoHr.ContinuousTickNs = 0U;
 
@@ -406,7 +406,7 @@ fpTick_t fChronoHr_GetTickPointer(void) {
   
   ASSERT_RETURN_(_chronoHr.Init, NULL);
   
-  return _chronoHr.GetTickValue;
+  return _chronoHr.fpGetTickValue;
 }
 
 #else
