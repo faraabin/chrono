@@ -139,6 +139,9 @@ uint64_t fChronoLong_ElapsedMs(sChronoLong const * const me) {
  * @note This function works correctly if a timeout has occurred, returning zero in that case.
  *       However, if it is called after the timeout, and the tick values have surpassed the start tick, the returned value is no longer valid.
  * 
+ * @note The result is truncated to whole seconds. Zero may mean less than one
+ *       second remains; use fChronoLong_IsTimeout() to check expiration.
+ *
  * @param me Pointer to the chrono object
  * @retval timeLeft: Time length until timeout (seconds)
  */
@@ -146,7 +149,7 @@ uint64_t fChronoLong_LeftS(sChronoLong * const me) {
   
   CHECK_RUN_((uint64_t)0);  /* MISRA 2012 Rule 15.5 deviation */
   
-  uint64_t startTime = me->_startTimeMs;
+  uint64_t startTimeMs = me->_startTimeMs;
   
   if(me->_isTimeout) {
     return (uint64_t)0;
@@ -156,12 +159,13 @@ uint64_t fChronoLong_LeftS(sChronoLong * const me) {
   uint64_t millis = millis_();
   CHRONO_LONG_CRITICAL_SECTION_EXIT_;
     
-  uint64_t elapsed = (ELAPSED_(millis, startTime)) / (uint64_t)1000U;
-  if(elapsed >= (me->_timeoutMs / (tick_t)1000U)) {
+  /* Test the deadline before truncating the remaining duration to seconds. */
+  uint64_t elapsedMs = ELAPSED_(millis, startTimeMs);
+  if(elapsedMs >= me->_timeoutMs) {
     me->_isTimeout = TRUE;
     return 0;
   } else {
-    return ((me->_timeoutMs / (tick_t)1000) - elapsed);
+    return ((me->_timeoutMs - elapsedMs) / (uint64_t)1000U);
   }
 }
 
