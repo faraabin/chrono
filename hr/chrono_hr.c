@@ -422,7 +422,7 @@ timeNs_t fChronoHr_GetMaxMeasurableTimeNs(void) {
   
   ASSERT_RETURN_(_chronoHr.Init, (timeNs_t)0);
   
-  return (timeNs_t)_chronoHr.TickTopValue / _chronoHr.TickToNsCoef;
+  return (timeNs_t)(_chronoHr.TickTopValue * _chronoHr.TickToNsCoef);
 }
 
 /**
