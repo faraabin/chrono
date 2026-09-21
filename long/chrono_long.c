@@ -207,11 +207,17 @@ uint64_t fChronoLong_LeftMs(sChronoLong * const me) {
  * @brief Starts the chronoLong object in timeout mode.
  * 
  * @param me Pointer to the chronoLong object
+ * @note Durations exceeding UINT64_MAX / 1000 seconds are clamped to
+ *       UINT64_MAX milliseconds to prevent overflow.
+ *
  * @param timeout Time length until the chronoLong object times out (seconds)
  */
-void fChronoLong_StartTimeoutS(sChronoLong * const me, uint64_t timeout) {
+void fChronoLong_StartTimeoutS(sChronoLong * const me, uint64_t timeoutS) {
   
-  me->_timeoutMs = (tick_t)(timeout * (uint64_t)1000U);
+  /* Keep the conversion in 64 bits and saturate unrepresentable durations. */
+  me->_timeoutMs = (timeoutS > (UINT64_MAX / (uint64_t)1000U))
+    ? UINT64_MAX
+    : (timeoutS * (uint64_t)1000U);
   me->_isTimeout = FALSE;
   
   fChronoLong_Start(me);
