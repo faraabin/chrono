@@ -48,10 +48,21 @@ extern "C" {
 #define CHRONO_TICK_TOP_VALUE   (0xFFFFFFFFU)
 
 /**
- * @brief Set the coefficient for converting one tick of the tick generator to nanoseconds.
- * 
- * @note For example, if you have a timer that counts with 1MHz frequency, CHRONO_TICK_TO_NANOSECOND_COEF should be 1000.
- * 
+ * @brief Duration of one counter tick in nanoseconds (positive integer).
+ *
+ * @note Chrono uses integer conversion factors to reduce runtime overhead.
+ *       Choose a tick period that divides each required time unit exactly.
+ *       For a tick period of T nanoseconds, the conditions are:
+ * @code
+ *   Microseconds:       1000 % T == 0
+ *   Milliseconds:    1000000 % T == 0
+ *   Seconds:      1000000000 % T == 0
+ * @endcode
+ *
+ * @note Counter rates of 1 MHz, 10 MHz and 100 MHz correspond to tick
+ *       periods of 1000 ns, 100 ns and 10 ns, respectively.
+ *       fChrono_GetTimeS() and fChrono_GetTimeMs() require exact
+ *       microsecond conversion because both use fChrono_GetContinuousTickUs().
  */
 #define CHRONO_TICK_TO_NANOSECOND_COEF  (100U)
 

@@ -67,8 +67,8 @@ typedef uint8_t chrono_hr_res_t;
 #define tickHr_()                 fChronoHr_GetTick()
 
 /**
- * @brief Returns the number of nanoseconds passed since the initialization of the chrono module.
- * @note This macro is not re-entrant. Use critical section if needed.
+ * @brief Returns continuous nanoseconds including the initial normalized counter value.
+ * @note Requires periodic calls to fChronoHr_ContinuousMaker_Run().
  */
 #define nanos_()                  fChronoHr_GetContinuousTickNs()
 
@@ -194,7 +194,7 @@ typedef struct {
 
 /** @defgroup FUNCTIONAL_API Functional API in chrono module
  *  @brief These functions don't require an object of type sChronoHr.
- *  @note The functional API in this module is re-entrant.
+ *  @note See fChronoHr_ContinuousMaker_Run() for continuous tick sampling and concurrency requirements.
  *  @{
  */
 
@@ -220,11 +220,35 @@ uint32_t fChronoHr_GetRamUsage(void);
 tick_hr_t fChronoHr_GetTick(void);
 
 /**
- * @brief Returns the amount of time converted to nanoseconds since calling fChronoHr_Init().
- * 
- * @note This functions is not re-entrant. Use critical section if needed.
- * 
- * @retval timeLength: Time length since calling fChronoHr_Init() in nanoseconds.
+ * @brief Records wraps for the continuous tick and nanosecond getters.
+ * @attention Call periodically after successful initialization. The actual
+ *            gap between samples, starting with the sample taken by Init,
+ *            must be strictly less than CHRONO_HR_TICK_TOP_VALUE + 1 ticks.
+ *            At 480 MHz a full 32-bit counter wraps in about 8.95 seconds.
+ *            Getter calls do not replace the maker.
+ * @note On a single core, use one context that cannot preempt any continuous
+ *       getter (typically the main loop). Protect the entire maker call from
+ *       all continuous readers, including nanos_() in ISRs. Save and restore
+ *       the previous interrupt mask. Keep initialization exclusive.
+ */
+void fChronoHr_ContinuousMaker_Run(void);
+
+/**
+ * @brief Returns continuous ticks starting at the normalized sample taken by Init.
+ * @note Both getters are read-only and may overlap if the tick source provides
+ *       atomic, re-entrant reads and the maker requirements are satisfied.
+ *       The count is limited by the 32-bit wrap counter and the 64-bit result.
+ * @see fChronoHr_ContinuousMaker_Run
+ */
+uint64_t fChronoHr_GetContinuousTick(void);
+
+/**
+ * @brief Returns continuous nanoseconds including the initial counter value.
+ * @attention Unlike the previous accumulator, this getter requires periodic
+ *            maker calls and does not subtract the initial counter value.
+ * @note Floating-point conversion can round adjacent ticks to the same value.
+ *       Use fChronoHr_GetContinuousTick() to preserve individual ticks.
+ * @see fChronoHr_ContinuousMaker_Run
  */
 timeNs_t fChronoHr_GetContinuousTickNs(void);
 

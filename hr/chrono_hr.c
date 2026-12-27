@@ -43,7 +43,7 @@
 #define uint32_t_MAX_VALUE  (0xFFFFFFFFU)
 #define uint64_t_MAX_VALUE  (0xFFFFFFFFFFFFFFFFU)
 
-#define CHRONO_HR_TICK_TYPE_MAX_VALUE CONCAT_VALUES_(tick_type, _MAX_VALUE)
+#define CHRONO_HR_TICK_TYPE_MAX_VALUE CONCAT_VALUES_(tick_hr_type, _MAX_VALUE)
 
 #if (CHRONO_HR_TICK_TYPE_MAX_VALUE == CHRONO_HR_TICK_TOP_VALUE)
 # define CHRONO_HR_TICK_TYPE_MAX_VALUE_IS_EQUAL_TOP_VALUE
@@ -57,7 +57,7 @@
  * 
  */
 #ifdef CHRONO_HR_TICK_TYPE_MAX_VALUE_IS_EQUAL_TOP_VALUE
-# define ELAPSED_(a, b) (tick_t)(a - b)
+# define ELAPSED_(a, b) (tick_hr_t)((a) - (b))
 #else
 # define ELAPSED_(a, b) (((a) >= (b)) ? ((a) - (b)) : ((_chronoHr.TickTopValue) - ((b) - (a)) + 1))
 #endif
@@ -78,7 +78,7 @@
 # if (CHRONO_HR_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
 #   define GET_TICK_()  (_chronoHr.fpGetTickValue())
 # elif (CHRONO_HR_TICK_COUNTERMODE == TICK_COUNTERMODE_DOWN)
-#   define GET_TICK_()  (CHRONO_TICK_TOP_VALUE - (_chronoHr.fpGetTickValue()))
+#   define GET_TICK_()  (CHRONO_HR_TICK_TOP_VALUE - (_chronoHr.fpGetTickValue()))
 # else
 #   define GET_TICK_()  ((tick_hr_t)0)
 #endif
@@ -138,9 +138,9 @@ typedef struct {
 
   tick_hr_t TickInitValue;          // The tick init value. This private value is tick value when calling fChronoHr_Init().
 
-  sChronoHr ChronoTickNs;           // **chrono** object that holds the tick value in nanoseconds since initializing the module using fChronoHr_Init().
+  uint32_t ContinuousTickUpperU32; // Number of wraps recorded by the maker.
 
-  float64_t ContinuousTickNs;       // Time length in nanoseconds since initializing the chrono module.
+  tick_hr_t ContinuousMakerLastTick; // Last normalized sample from Init or the maker.
 
 #if (CHRONO_HR_TICK_TYPE == TICK_TYPE_VARIABLE)
 
@@ -219,13 +219,10 @@ chrono_hr_res_t fChronoHr_Init(volatile tick_hr_t *tickValue) {
 
   _chronoHr.NsToTickCoef = (1.0 / CHRONO_HR_TICK_TO_NANOSECOND_COEF);
   
-  _chronoHr.ContinuousTickNs = 0U;
-  
-  _chronoHr.Init = TRUE;
-  
-  START_(&_chronoHr.ChronoTickNs);
-
+  _chronoHr.ContinuousTickUpperU32 = 0U;
   _chronoHr.TickInitValue = GET_TICK_();
+  _chronoHr.ContinuousMakerLastTick = _chronoHr.TickInitValue;
+  _chronoHr.Init = TRUE;
 
   return CHRONO_HR_OK;
 }
@@ -267,13 +264,10 @@ chrono_hr_res_t fChronoHr_Init(tick_hr_t(*fpTickValue)(void)) {
 
   _chronoHr.NsToTickCoef = (1.0 / CHRONO_HR_TICK_TO_NANOSECOND_COEF);
 
-  _chronoHr.ContinuousTickNs = 0U;
-
-  _chronoHr.Init = TRUE;
-  
-  START_(&_chronoHr.ChronoTickNs);
-
+  _chronoHr.ContinuousTickUpperU32 = 0U;
   _chronoHr.TickInitValue = GET_TICK_();
+  _chronoHr.ContinuousMakerLastTick = _chronoHr.TickInitValue;
+  _chronoHr.Init = TRUE;
 
   return CHRONO_HR_OK;
 }
@@ -283,7 +277,7 @@ chrono_hr_res_t fChronoHr_Init(tick_hr_t(*fpTickValue)(void)) {
 
 /** @defgroup FUNCTIONAL_API Functional API in chrono module
  *  @brief These functions don't require an object of type sChronoHr.
- *  @note The functional API in this module is re-entrant.
+ *  @note See fChronoHr_ContinuousMaker_Run() for continuous tick sampling and concurrency requirements.
  *  @{
  */
 
@@ -324,22 +318,47 @@ tick_hr_t fChronoHr_GetTick(void) {
 }
 
 /**
- * @brief Returns the continuous tick value converted to nanoseconds since calling fChronoHr_Init().
- * 
- * @attention Always remember to call this function before tick generator overflows. For example if tick generator reaches its topValue in 8.9 seconds,
- *            make sure fChronoHr_GetContinuousTickNs() is called once in this interval.
- *
- * @retval continuousTickTime: Time length since calling fChronoHr_Init() in nanoseconds
+ * @brief Records a counter wrap between successive samples.
+ * @attention Protect the entire call as described in chrono_hr.h.
+ */
+void fChronoHr_ContinuousMaker_Run(void) {
+
+  ASSERT_(_chronoHr.Init);
+
+  tick_hr_t currentTick = GET_TICK_();
+
+  if (currentTick < _chronoHr.ContinuousMakerLastTick) {
+    _chronoHr.ContinuousTickUpperU32++;
+  }
+
+  _chronoHr.ContinuousMakerLastTick = currentTick;
+}
+
+/**
+ * @brief Returns the extended tick count, including the initial counter value.
+ * @note Account for one pending wrap without modifying the maker state.
+ */
+uint64_t fChronoHr_GetContinuousTick(void) {
+
+  ASSERT_RETURN_(_chronoHr.Init, 0U);
+
+  tick_hr_t currentTick = GET_TICK_();
+  uint64_t upperTick = (uint64_t)_chronoHr.ContinuousTickUpperU32;
+
+  if (currentTick < _chronoHr.ContinuousMakerLastTick) {
+    upperTick++;
+  }
+
+  return (upperTick * ((uint64_t)CHRONO_HR_TICK_TOP_VALUE + 1U)) + currentTick;
+}
+
+/**
+ * @brief Converts the extended tick count to nanoseconds in double precision.
+ * @see fChronoHr_ContinuousMaker_Run
  */
 timeNs_t fChronoHr_GetContinuousTickNs(void) {
 
-  ASSERT_RETURN_(_chronoHr.Init, 0);
-  
-  _chronoHr.ContinuousTickNs += (timeNs_t)fChronoHr_ElapsedNs(&_chronoHr.ChronoTickNs);
-  
-  START_(&_chronoHr.ChronoTickNs);
-  
-  return _chronoHr.ContinuousTickNs;
+  return (timeNs_t)((float64_t)fChronoHr_GetContinuousTick() * _chronoHr.TickToNsCoef);
 }
 
 /**
