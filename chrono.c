@@ -398,9 +398,9 @@ chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
   _chrono.InitSec = (_chrono.SecToTickCoef != 0U);
 
   _chrono.ContinuousTickUpperU32 = 0;
-  _chrono.ContinuousMakerLastTick = 0;
-
+  /* Seed overflow detection with the same normalized sample used for the initial tick. */
   _chrono.TickInitValue = GET_TICK_();
+  _chrono.ContinuousMakerLastTick = _chrono.TickInitValue;
 
   return CHRONO_OK;
 }
@@ -453,9 +453,9 @@ chrono_res_t fChrono_Init(fpTick_t fGetTickValue) {
   _chrono.InitSec = (_chrono.SecToTickCoef != 0U);
 
   _chrono.ContinuousTickUpperU32 = 0;
-  _chrono.ContinuousMakerLastTick = 0;
-
+  /* Seed overflow detection with the same normalized sample used for the initial tick. */
   _chrono.TickInitValue = GET_TICK_();
+  _chrono.ContinuousMakerLastTick = _chrono.TickInitValue;
 
   return CHRONO_OK;
 }
@@ -612,7 +612,7 @@ tick_t fChrono_GetTick(void) {
 }
 
 /**
- * @brief Returns the continuous raw tick count since calling fChrono_Init().
+ * @brief Returns the continuous tick count starting at the normalized tick sampled by fChrono_Init().
  * 
  * This function returns the accumulated tick count without any scaling.
  * It is overflow-safe as long as the function is called before the internal
@@ -621,7 +621,7 @@ tick_t fChrono_GetTick(void) {
  * @attention Must be called frequently enough to prevent missing an overflow
  *            of the hardware tick counter (same constraint as fChrono_GetContinuousTickUs).
  *
- * @retval Continuous raw tick count since initialization
+ * @retval Continuous tick count including the initial counter value
  */
 uint64_t fChrono_GetContinuousTick(void) {
 
@@ -637,12 +637,12 @@ uint64_t fChrono_GetContinuousTick(void) {
 }
 
 /**
- * @brief Returns the continuous tick value converted to microseconds since calling fChrono_Init().
+ * @brief Returns the continuous tick value converted to microseconds, including the initial counter value.
  * 
  * @attention Always remember to call this function before tick generator overflows. For example if tick generator reaches its topValue in 71 minutes,
  *            make sure fChrono_GetContinuousTickUs() is called once in this interval.
  *
- * @retval continuousTickTime: Time length since calling fChrono_Init() in milliseconds
+ * @retval continuousTickTime: Continuous time in microseconds
  */
 uint64_t fChrono_GetContinuousTickUs(void) {
 
@@ -652,12 +652,12 @@ uint64_t fChrono_GetContinuousTickUs(void) {
 }
 
 /**
- * @brief Returns the continuous tick value converted to milliseconds since calling fChrono_Init().
+ * @brief Returns the continuous tick value converted to milliseconds, including the initial counter value.
  * 
  * @attention Always remember to call this function before tick generator overflows. For example if tick generator reaches its topValue in 71 minutes,
  *            make sure fChrono_GetContinuousTickMs() is called once in this interval.
  *
- * @retval continuousTickTime: Time length since calling fChrono_Init() in milliseconds
+ * @retval continuousTickTime: Continuous time in milliseconds
  */
 uint64_t fChrono_GetContinuousTickMs(void) {
 
@@ -667,12 +667,12 @@ uint64_t fChrono_GetContinuousTickMs(void) {
 }
 
 /**
- * @brief Returns the continuous tick value converted to seconds since calling fChrono_Init().
+ * @brief Returns the continuous tick value converted to seconds, including the initial counter value.
  * 
  * @attention Always remember to call this function before tick generator overflows. For example if tick generator reaches its topValue in 71 minutes,
  *            make sure fChrono_GetContinuousTickS() is called once in this interval.
  *
- * @retval continuousTickTime: Time length since calling fChrono_Init() in milliseconds
+ * @retval continuousTickTime: Continuous time in seconds
  */
 uint64_t fChrono_GetContinuousTickS(void) {
 

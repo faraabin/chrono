@@ -295,9 +295,9 @@ chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue);
 tick_t fChrono_GetTick(void);
 
 /**
- * @brief Returns the amount of time converted to microseconds, milliseconds & seconds since calling fChrono_Init().
+ * @brief Continuous time starts at the normalized counter value sampled by fChrono_Init().
  * @note This functions are not re-entrant. Use critical section if needed.
- * @retval timeLength: Time length since calling fChrono_Init() in microseconds, milliseconds & seconds
+ * @retval timeLength: Continuous ticks or the corresponding time in microseconds, milliseconds or seconds.
  */
 uint64_t fChrono_GetContinuousTick(void);
 uint64_t fChrono_GetContinuousTickUs(void);
@@ -305,9 +305,9 @@ uint64_t fChrono_GetContinuousTickMs(void);
 uint64_t fChrono_GetContinuousTickS(void);
 
 /**
- * @brief Returns the amount of time in microseconds & seconds by type double since calling fChrono_Init().
+ * @brief Returns continuous time including the initial counter value.
  * @note This functions are not re-entrant. Use critical section if needed.
- * @retval timeLength: Time length since calling fChrono_Init() in microseconds & seconds
+ * @retval timeLength: Continuous time in seconds or milliseconds.
  */
 double fChrono_GetTimeS(void);
 double fChrono_GetTimeMs(void);
