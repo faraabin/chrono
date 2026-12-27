@@ -228,10 +228,23 @@ typedef struct {
  */
 
 /**
- * @brief This function increments the High word of the continuous tick whenever a tick overflow is detected.
- * 
+ * @brief Updates the overflow count used to generate continuous 64-bit ticks.
+ *
+ * @note Call periodically after successful initialization. The first interval
+ *       starts at the counter sample taken by fChrono_Init().
+ *
+ * @attention The actual time between successive samples must be strictly less
+ *            than one full counter period (CHRONO_TICK_TOP_VALUE + 1 ticks).
+ *            Include interrupt latency, scheduling delays and jitter in this
+ *            bound. A full period can pass without a detectable change in phase.
+ *
+ * @note Continuous tick getters do not update the overflow count. Calling
+ *       them frequently cannot replace fChrono_ContinuousMaker_Run().
+ *
+ * @note A full-range 32-bit counter with a 1 us tick wraps every
+ *       4294.967296 seconds (approximately 71.58 minutes).
+ *
  * @note User must call this function in a task (or runtime) with the lowest priority.
- *       This function must be called atleast once in every tick overflow period.
  *       User must call this function inside a critical section so that fChrono_GetContinuousTick() or its time based versions
  *       won't be executed until this function terminates.
  */
@@ -295,17 +308,41 @@ chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue);
 tick_t fChrono_GetTick(void);
 
 /**
- * @brief Continuous time starts at the normalized counter value sampled by fChrono_Init().
+ * @brief Returns the continuous 64-bit tick count starting at the normalized
+ *        counter value sampled by fChrono_Init().
+ * @note A pending overflow is included without modifying the overflow count
+ *       or the last sample stored by the maker.
+ * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
  * @note This functions are not re-entrant. Use critical section if needed.
- * @retval timeLength: Continuous ticks or the corresponding time in microseconds, milliseconds or seconds.
+ * @return Continuous tick count.
+ * @see fChrono_ContinuousMaker_Run
  */
 uint64_t fChrono_GetContinuousTick(void);
+
+/**
+ * @brief Returns continuous time in microseconds.
+ * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
+ * @see fChrono_GetContinuousTick
+ */
 uint64_t fChrono_GetContinuousTickUs(void);
+
+/**
+ * @brief Returns continuous time in milliseconds.
+ * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
+ * @see fChrono_GetContinuousTick
+ */
 uint64_t fChrono_GetContinuousTickMs(void);
+
+/**
+ * @brief Returns continuous time in seconds.
+ * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
+ * @see fChrono_GetContinuousTick
+ */
 uint64_t fChrono_GetContinuousTickS(void);
 
 /**
  * @brief Returns continuous time including the initial counter value.
+ * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
  * @note This functions are not re-entrant. Use critical section if needed.
  * @retval timeLength: Continuous time in seconds or milliseconds.
  */
