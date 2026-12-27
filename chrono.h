@@ -94,19 +94,19 @@ typedef uint8_t chrono_res_t;
 
 /**
  * @brief Returns the number of microseconds passed since the initialization of the chrono module.
- * @note This macro is not re-entrant. Use critical section if needed.
+ * @note The reentrancy requirements of fChrono_GetContinuousTick() apply.
  */
 #define micros_()	fChrono_GetContinuousTickUs()
 
 /**
  * @brief Returns the number of milliseconds passed since the initialization of the chrono module.
- * @note This macro is not re-entrant. Use critical section if needed.
+ * @note The reentrancy requirements of fChrono_GetContinuousTick() apply.
  */
 #define millis_()	fChrono_GetContinuousTickMs()
 
 /**
  * @brief Returns the number of seconds passed since the initialization of the chrono module.
- * @note This macro is not re-entrant. Use critical section if needed.
+ * @note The reentrancy requirements of fChrono_GetContinuousTick() apply.
  */
 #define seconds_()	fChrono_GetContinuousTickS()
 
@@ -223,7 +223,7 @@ typedef struct {
 
 /** @defgroup FUNCTIONAL_API Functional API in chrono module
  *  @brief These functions don't require an object of type sChrono.
- *  @note Except fChrono_ContinuousMaker_Run() all other functional API in this module are re-entrant.
+ *  @note See fChrono_ContinuousMaker_Run() and fChrono_GetContinuousTick() for concurrency requirements.
  *  @{
  */
 
@@ -244,9 +244,18 @@ typedef struct {
  * @note A full-range 32-bit counter with a 1 us tick wraps every
  *       4294.967296 seconds (approximately 71.58 minutes).
  *
- * @note User must call this function in a task (or runtime) with the lowest priority.
- *       User must call this function inside a critical section so that fChrono_GetContinuousTick() or its time based versions
- *       won't be executed until this function terminates.
+ * @attention On a single core, call the maker from one execution context
+ *            that cannot preempt any continuous tick getter. In bare-metal
+ *            applications, use the main loop.
+ *
+ * @note The caller must protect the entire maker call with a critical section
+ *       that prevents all continuous tick getters, including indirect calls
+ *       from ISRs, from preempting it. Save and restore the previous interrupt
+ *       mask. A mask that leaves a reader enabled is insufficient.
+ *
+ * @note The tick source must provide a coherent, atomic sample. Keep
+ *       initialization and time adjustment (including the tick source write)
+ *       exclusive with respect to the maker and all continuous tick getters.
  */
 void fChrono_ContinuousMaker_Run(void);
 
@@ -284,9 +293,9 @@ uint32_t fChrono_GetRamUsage(void);
  *       and leaves any hardware-specific steps (e.g. stopping/restarting a timer before writing its counter) to
  *       the caller.
  * 
- * @attention Write the returned tick value to your tick generator immediately after calling this function,
- *            ideally inside a critical section that also guards fChrono_ContinuousMaker_Run(), so chrono's
- *            internal state stays consistent with the actual tick value.
+ * @attention Exclude the maker and all continuous tick getters before calling
+ *            this function. On success, immediately write the returned tick
+ *            to the source before allowing those calls to resume.
  * 
  * @attention This changes the raw tick value "under the feet" of any sChrono objects that are currently
  *            running (elapsed/interval/timeout measurements). Their results will be invalid after this call.
@@ -313,7 +322,10 @@ tick_t fChrono_GetTick(void);
  * @note A pending overflow is included without modifying the overflow count
  *       or the last sample stored by the maker.
  * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
- * @note This functions are not re-entrant. Use critical section if needed.
+ * @note On a single core, continuous tick getters may preempt one another
+ *       without an additional critical section if the tick source supports
+ *       re-entrant reads and all concurrency requirements of
+ *       fChrono_ContinuousMaker_Run() are met.
  * @return Continuous tick count.
  * @see fChrono_ContinuousMaker_Run
  */
@@ -343,7 +355,7 @@ uint64_t fChrono_GetContinuousTickS(void);
 /**
  * @brief Returns continuous time including the initial counter value.
  * @attention Observe the sampling interval specified by fChrono_ContinuousMaker_Run().
- * @note This functions are not re-entrant. Use critical section if needed.
+ * @note The reentrancy requirements of fChrono_GetContinuousTick() apply.
  * @retval timeLength: Continuous time in seconds or milliseconds.
  */
 double fChrono_GetTimeS(void);

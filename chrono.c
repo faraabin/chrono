@@ -465,17 +465,17 @@ chrono_res_t fChrono_Init(fpTick_t fGetTickValue) {
 
 /** @defgroup FUNCTIONAL_API Functional API in chrono module
  *  @brief These functions don't require an object of type sChrono.
- *  @note Except fChrono_ContinuousMaker_Run() all other functional API in this module are re-entrant.
+ *  @note See fChrono_ContinuousMaker_Run() and fChrono_GetContinuousTick() for concurrency requirements.
  *  @{
  */
 
 /**
  * @brief Updates the overflow count for continuous ticks. See chrono.h for the sampling contract.
  * @attention Keep actual sample gaps, starting at Init, strictly below CHRONO_TICK_TOP_VALUE + 1 ticks.
- * @note User must call this function in a task (or runtime) with the lowest priority.
- *       Getter calls do not replace periodic calls to this function.
- *       User must call this function inside a critical section so that fChrono_GetContinuousTick() or its time based versions
- *       won't be executed until this function terminates.
+ * @note Getter calls do not replace periodic calls to this function.
+ * @attention Use one context that cannot preempt continuous tick getters.
+ *            Protect the entire call against preemption by those getters.
+ *            See chrono.h for the single-core concurrency requirements.
  */
 void fChrono_ContinuousMaker_Run(void) {
 
@@ -618,8 +618,8 @@ tick_t fChrono_GetTick(void) {
  * @note This getter compensates for one pending overflow without changing
  *       the overflow count or the last sample stored by the maker.
  *
- * @attention Run fChrono_ContinuousMaker_Run() periodically within its sampling limit.
- *
+ * @attention Observe the sampling and concurrency requirements of fChrono_ContinuousMaker_Run().
+ * @note Concurrent getters also require a re-entrant tick source. See chrono.h.
  * @return Continuous tick count.
  * @see fChrono_ContinuousMaker_Run
  */
