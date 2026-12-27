@@ -353,7 +353,11 @@ static TEST_GROUP_RUNNER(IsTickAvailable) {
  */
 static TEST_SETUP(GetTick) {
 
+#if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
   TickValue = 0U;
+#else
+  TickValue = CHRONO_TICK_TOP_VALUE;
+#endif
 
 }
 
