@@ -2852,22 +2852,25 @@ TEST(Timeout, Chrono_StartTimeoutUsAndCheckIsTimeout_ReturnsTrueWhenTimedout) {
 TEST(Timeout, Chrono_TickOverflowAfterStartTimeoutUsAndCheckIsTimeout_ReturnsTrueWhenTimedout) {
 
 #if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
-  TickValue = (CHRONO_TICK_TOP_VALUE - 5 * UsToTick);
-  fChrono_StartTimeoutUs(&TestChrono, 10);
 # if ((1000 / CHRONO_TICK_TO_NANOSECOND_COEF) != 0)
-  TickValue = 0;
+  const tick_t halfTimeoutTicks = 5U * UsToTick;
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks - 1U);
+  fChrono_StartTimeoutUs(&TestChrono, 10U);
+  TickValue = 0U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = 4 * UsToTick;
+  TickValue = halfTimeoutTicks - 1U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = 5 * UsToTick;
+  TickValue = halfTimeoutTicks;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
-  TickValue = 6 * UsToTick;
+  TickValue = halfTimeoutTicks + 1U;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = CHRONO_TICK_TOP_VALUE;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = 0;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
 # else
+  TickValue = CHRONO_TICK_TOP_VALUE;
+  fChrono_StartTimeoutUs(&TestChrono, 10U);
   TickValue = 0;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
   TickValue = 4 * UsToTick;
@@ -2883,15 +2886,18 @@ TEST(Timeout, Chrono_TickOverflowAfterStartTimeoutUsAndCheckIsTimeout_ReturnsTru
 # endif
 #else
 # if ((1000 / CHRONO_TICK_TO_NANOSECOND_COEF) != 0)
-  TickValue = 5 * UsToTick;
-  fChrono_StartTimeoutUs(&TestChrono, 10);
-  TickValue = 0;
+  const tick_t halfTimeoutTicks = 5U * UsToTick;
+  TickValue = halfTimeoutTicks - 1U;
+  fChrono_StartTimeoutUs(&TestChrono, 10U);
+  TickValue = 0U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
   TickValue = CHRONO_TICK_TOP_VALUE;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = (CHRONO_TICK_TOP_VALUE - (5 * UsToTick));
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks - 1U);
+  TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
+  TickValue = CHRONO_TICK_TOP_VALUE - halfTimeoutTicks;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
-  TickValue = (CHRONO_TICK_TOP_VALUE - (6 * UsToTick));
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks + 1U);
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = 0;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
@@ -3044,22 +3050,25 @@ TEST(Timeout, Chrono_StartTimeoutMsAndCheckIsTimeout_ReturnsTrueWhenTimedout) {
 TEST(Timeout, Chrono_TickOverflowAfterStartTimeoutMsAndCheckIsTimeout_ReturnsTrueWhenTimedout) {
 
 #if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
-  TickValue = CHRONO_TICK_TOP_VALUE - (5 * MsToTick);
-  fChrono_StartTimeoutMs(&TestChrono, 10);
 # if ((1000000 / CHRONO_TICK_TO_NANOSECOND_COEF) != 0)
-  TickValue = 0;
+  const tick_t halfTimeoutTicks = 5U * MsToTick;
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks - 1U);
+  fChrono_StartTimeoutMs(&TestChrono, 10U);
+  TickValue = 0U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = 4 * MsToTick;
+  TickValue = halfTimeoutTicks - 1U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = 5 * MsToTick;
+  TickValue = halfTimeoutTicks;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
-  TickValue = 6 * MsToTick;
+  TickValue = halfTimeoutTicks + 1U;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = CHRONO_TICK_TOP_VALUE;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = 0;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
 # else
+  TickValue = CHRONO_TICK_TOP_VALUE;
+  fChrono_StartTimeoutMs(&TestChrono, 10U);
   TickValue = 0;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
   TickValue = 4 * MsToTick;
@@ -3075,15 +3084,18 @@ TEST(Timeout, Chrono_TickOverflowAfterStartTimeoutMsAndCheckIsTimeout_ReturnsTru
 # endif
 #else
 # if ((1000000 / CHRONO_TICK_TO_NANOSECOND_COEF) != 0)
-  TickValue = 5 * MsToTick;
-  fChrono_StartTimeoutMs(&TestChrono, 10);
-  TickValue = 0;
+  const tick_t halfTimeoutTicks = 5U * MsToTick;
+  TickValue = halfTimeoutTicks - 1U;
+  fChrono_StartTimeoutMs(&TestChrono, 10U);
+  TickValue = 0U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
   TickValue = CHRONO_TICK_TOP_VALUE;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = CHRONO_TICK_TOP_VALUE - (5 * MsToTick);
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks - 1U);
+  TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
+  TickValue = CHRONO_TICK_TOP_VALUE - halfTimeoutTicks;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
-  TickValue = CHRONO_TICK_TOP_VALUE - (6 * MsToTick);
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks + 1U);
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = 0;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
@@ -3236,22 +3248,25 @@ TEST(Timeout, Chrono_StartTimeoutSAndCheckIsTimeout_ReturnsTrueWhenTimedout) {
 TEST(Timeout, Chrono_TickOverflowAfterStartTimeoutSAndCheckIsTimeout_ReturnsTrueWhenTimedout) {
 
 #if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
-  TickValue = CHRONO_TICK_TOP_VALUE - (5 * SToTick);
-  fChrono_StartTimeoutS(&TestChrono, 10);
 # if ((1000000000 / CHRONO_TICK_TO_NANOSECOND_COEF) != 0)
-  TickValue = 0;
+  const tick_t halfTimeoutTicks = 5U * SToTick;
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks - 1U);
+  fChrono_StartTimeoutS(&TestChrono, 10U);
+  TickValue = 0U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = (4 * SToTick);
+  TickValue = halfTimeoutTicks - 1U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = (5 * SToTick);
+  TickValue = halfTimeoutTicks;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
-  TickValue = (6 * SToTick);
+  TickValue = halfTimeoutTicks + 1U;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = CHRONO_TICK_TOP_VALUE;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = 0;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
 # else
+  TickValue = CHRONO_TICK_TOP_VALUE;
+  fChrono_StartTimeoutS(&TestChrono, 10U);
   TickValue = 0;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
   TickValue = (4 * SToTick);
@@ -3267,15 +3282,18 @@ TEST(Timeout, Chrono_TickOverflowAfterStartTimeoutSAndCheckIsTimeout_ReturnsTrue
 # endif
 #else
 # if ((1000000000 / CHRONO_TICK_TO_NANOSECOND_COEF) != 0)
-  TickValue = (5 * SToTick);
-  fChrono_StartTimeoutS(&TestChrono, 10);
-  TickValue = 0;
+  const tick_t halfTimeoutTicks = 5U * SToTick;
+  TickValue = halfTimeoutTicks - 1U;
+  fChrono_StartTimeoutS(&TestChrono, 10U);
+  TickValue = 0U;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = CHRONO_TICK_TOP_VALUE - (4 * SToTick);
+  TickValue = CHRONO_TICK_TOP_VALUE;
   TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
-  TickValue = CHRONO_TICK_TOP_VALUE - (5 * SToTick);
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks - 1U);
+  TEST_ASSERT_FALSE(fChrono_IsTimeout(&TestChrono));
+  TickValue = CHRONO_TICK_TOP_VALUE - halfTimeoutTicks;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
-  TickValue = CHRONO_TICK_TOP_VALUE - (6 * SToTick);
+  TickValue = CHRONO_TICK_TOP_VALUE - (halfTimeoutTicks + 1U);
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
   TickValue = 0;
   TEST_ASSERT_TRUE(fChrono_IsTimeout(&TestChrono));
