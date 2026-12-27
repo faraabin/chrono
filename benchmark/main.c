@@ -1,0 +1,140 @@
+#include "stm32l432xx.h"
+#include "chrono.h"
+#include "hr/chrono_hr.h"
+#include "long/chrono_long.h"
+
+extern void __main(void);
+/* Preserve the reset stack in r1. No heap or debugger semihosting. */
+__attribute__((naked)) void __user_initial_stackheap(void) {
+  __asm volatile ("movs r0, #0\n"
+                  "movs r2, #0\n"
+                  "movs r3, #0\n"
+                  "bx lr");
+}
+
+void Reset_Handler(void) {
+  SCB->CPACR |= 0xFUL << 20;
+  __DSB();
+  __ISB();
+  __main();
+}
+
+static void fault(void) { for (;;) {} }
+__attribute__((section("VECTORS"), used))
+const uintptr_t vectors[] = {0x2000C000U, (uintptr_t)Reset_Handler,
+                              (uintptr_t)fault, (uintptr_t)fault};
+
+#if CHRONO_TICK_TYPE == TICK_TYPE_FUNCTION
+static uint32_t readTimer(void) { return TIM2->CNT; }
+#define SOURCE readTimer
+#else
+#define SOURCE (&TIM2->CNT)
+#endif
+
+enum { SAMPLES = 101, ROWS = 24 };
+volatile struct {
+  uint32_t done, clock, flash, failures, baseSize, hrSize, longSize;
+  uint32_t cycles[ROWS][SAMPLES];
+} results;
+
+#define TIME(call) do {                       \
+  uint32_t begin = DWT->CYCCNT;               \
+  __asm volatile ("" ::: "memory");           \
+  call;                                       \
+  __asm volatile ("" ::: "memory");           \
+  uint32_t end = DWT->CYCCNT;                 \
+  if (i != 0U) {                              \
+    results.cycles[row][i - 1U] = end - begin;\
+  }                                           \
+  ++row;                                      \
+} while (0)
+
+static void prepare(uint32_t prescaler) {
+  TIM2->CR1 = 0;
+  TIM2->PSC = prescaler;
+  TIM2->ARR = UINT32_MAX;
+  TIM2->EGR = TIM_EGR_UG;
+  TIM2->CNT = 100;
+}
+
+static void wrap(void) {
+  TIM2->CR1 = TIM_CR1_CEN;
+  while (TIM2->CNT > 10000U) {}
+  TIM2->CR1 = 0;
+  __DSB();
+}
+
+int main(void) {
+  RCC->CR |= RCC_CR_HSION;
+  while (!(RCC->CR & RCC_CR_HSIRDY)) {}
+  RCC->CFGR = RCC_CFGR_SW_HSI;
+  while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_HSI) {}
+  RCC->APB1ENR1 |= RCC_APB1ENR1_TIM2EN;
+  (void)RCC->APB1ENR1;
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  results.clock = RCC->CFGR;
+  results.flash = FLASH->ACR;
+  results.baseSize = sizeof(sChrono);
+  results.hrSize = sizeof(sChronoHr);
+  results.longSize = sizeof(sChronoLong);
+
+  for (unsigned i = 0; i <= SAMPLES; ++i) {
+    unsigned row = 0;
+    uint32_t mask;
+    uint64_t before;
+    sChrono base = {0};
+    sChronoHr hr = {0};
+    sChronoLong lng = {0};
+    prepare(15);
+    fChrono_Init(SOURCE);
+    TIME((void)0);
+    TIME(mask = __get_PRIMASK(); __disable_irq(); __set_PRIMASK(mask));
+    TIME(fChrono_GetTick());
+    TIME(fChrono_ContinuousMaker_Run());
+    TIME(mask = __get_PRIMASK(); __disable_irq(); fChrono_ContinuousMaker_Run(); __set_PRIMASK(mask));
+    TIME(fChrono_GetContinuousTick());
+    TIME(fChrono_GetContinuousTickUs());
+    TIME(fChrono_GetContinuousTickMs());
+    TIME(fChrono_Start(&base));
+    TIME(fChronoLong_Start(&lng));
+    TIM2->CNT = 2100;
+    TIME(fChrono_ElapsedUs(&base));
+    TIME(fChronoLong_ElapsedMs(&lng));
+    TIME(fChrono_Stop(&base));
+    fChrono_StartTimeoutUs(&base, 10U);
+    TIM2->CNT = 2110;
+    TIME(fChrono_IsTimeout(&base));
+    TIM2->CNT = UINT32_MAX - 15U;
+    fChrono_ContinuousMaker_Run();
+    wrap();
+    TIME(before = fChrono_GetContinuousTick());
+    TIME(fChrono_ContinuousMaker_Run());
+    if (before != (1ULL << 32) + TIM2->CNT || before != fChrono_GetContinuousTick()) {
+      ++results.failures;
+    }
+    prepare(0);
+    fChronoHr_Init(SOURCE);
+    TIME(fChronoHr_GetTick());
+    TIME(fChronoHr_ContinuousMaker_Run());
+    TIME(fChronoHr_GetContinuousTick());
+    TIME(fChronoHr_GetContinuousTickNs());
+    TIME(fChronoHr_Start(&hr));
+    TIM2->CNT = 2100;
+    TIME(fChronoHr_ElapsedNs(&hr));
+    TIM2->CNT = UINT32_MAX - 15U;
+    fChronoHr_ContinuousMaker_Run();
+    wrap();
+    TIME(before = fChronoHr_GetContinuousTick());
+    TIME(fChronoHr_ContinuousMaker_Run());
+    if (row != ROWS || before != (1ULL << 32) + TIM2->CNT ||
+        before != fChronoHr_GetContinuousTick()) {
+      ++results.failures;
+    }
+  }
+  results.done = 0x4348524FU;
+  /* Keep SWD accessible for a hot-plug read after the benchmark. */
+  for (;;) { __NOP(); }
+}
+

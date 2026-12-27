@@ -30,62 +30,44 @@
 - در زیر نحوه استفاده از توابع مختلف ماژول کرونو  در مقیاس میکروثانیه نوشته شده است. نحوه استفاده از بقیه مقیاس های زمانی مشابه یکدیگر است.
 ```c
 
-//Example 1: Initialize module
-//tickValue is pointer to variable that contain tick value
-fChrono_Init(tickValue);
-
-//Example 2: Generate Delay
-fChrono_DelayUs(1);
-
-//Example 3: Measure execution time of user code
-sChrono myChrono; //create an instance of chrono
-fChrono_Start(&myChrono); //start instance
-//User code that it's execution time should be measured
-//...
-timeUs_t elapsedUs = fChrono_ElapsedUs(&myChrono);
-printf("Code execution time is %u us\n", elapsedUs);
-
-//Example 4: Show left time to a specified time
-sChrono myChrono; //create an instance of chrono
-fChrono_StartTimeoutUs(&myChrono, 10000); //start instance
-while(1)
-{
-	printf("Left time is %u us\n", fChrono_LeftUs(&myChrono));
+// Variable tick source, 1 us per tick, uint32_t timeUs_t.
+if (fChrono_Init(tickValue) != CHRONO_OK) {
+    return;
 }
 
-//Example 5: Check timeout
-sChrono myChrono; //create an instance of chrono
-fChrono_StartTimeoutUs(&myChrono, 10000); //start instance
-while(1)
-{
-	if(fChrono_IsTimedOutUs(&myChrono) == true)
-	{
-		printf("10000us timeout is eached.\n");
-		break;
-	}
+sChrono timer = {0};
+fChrono_Start(&timer);
+fChrono_DelayUs(1U);
+timeUs_t elapsedUs = fChrono_ElapsedUs(&timer);
+printf("Elapsed: %lu us\n", (unsigned long)elapsedUs);
+
+fChrono_StartTimeoutUs(&timer, 10000U);
+while (!fChrono_IsTimeout(&timer)) {
+    // Perform bounded work here.
 }
 
-//Example 6: Measure interval of user code execution
-sChrono myChrono; //create an instance of chrono
-fChrono_Start(&myChrono); //start instance
-while(1)
-{
-	timeUs_t interval = fChrono_IntervalUs(&myChrono);
-    printf("Runtime interval: %f\n", interval);
-
-	//User code that it's execution interval shuld be measured
-	//...
+fChrono_Start(&timer);
+for (unsigned i = 0; i < 3U; ++i) {
+    // Perform one iteration here.
+    timeUs_t interval = fChrono_IntervalUs(&timer);
+    printf("Interval: %lu us\n", (unsigned long)interval);
 }
 
-//Example 7: Calculate timespan
 tick_t startTick = fChrono_GetTick();
-//User code
-//...
+// Code under test
 tick_t endTick = fChrono_GetTick();
-timeUs_t diffUs = fChrono_TimeSpanUs(startTick, endTick);
-printf("Timespan is %f us\n", diffUs);
-
+printf("Span: %lu us\n", (unsigned long)fChrono_TimeSpanUs(startTick, endTick));
 ```
+
+### تیک پیوسته و مهاجرت ChronoHr
+
+پس از راه‌اندازی موفق، برای `micros_()`، `millis_()`، `seconds_()` و ChronoLong تابع `fChrono_ContinuousMaker_Run()` را مرتب اجرا کنید. در نسخهٔ جدید HR، پس از `fChronoHr_Init()` باید `fChronoHr_ContinuousMaker_Run()` را جداگانه اجرا کنید. خواندن مکرر Getter جای Maker را نمی‌گیرد.
+
+در سیستم تک‌هسته‌ای، Maker را از یک محل در حلقهٔ اصلی اجرا کنید. برنامه باید در تمام مدت فراخوانی، دسترسی هم‌زمان تمام خوانندگان و نویسندگان همان وضعیت را مسدود کند و ماسک قبلی را بازگرداند. Maker نباید اجرای Getter را قطع کند. هم‌پوشانی خوانندگان فقط با منبع تیک اتمیک و بازدرآمدپذیر و وضعیت ثابت مجاز است.
+
+فاصلهٔ واقعی نمونه‌های Maker از نمونهٔ Init به بعد، با احتساب وقفه و تأخیر زمان‌بندی، باید **کمتر از TOP + 1 تیک** باشد. برای هر ماژول این حد را با فرکانس همان منبع محاسبه کنید.
+
+در HR مقدار `nanos_()` و `fChronoHr_GetContinuousTickNs()` شامل مقدار اولیهٔ شمارنده است و الزاماً از صفر آغاز نمی‌شود. برای حفظ دقت، دو مقدار `fChronoHr_GetContinuousTick()` را به صورت صحیح ۶۴ بیتی از هم کم کنید و سپس فاصله را به واحد زمان تبدیل کنید.
 
 ## تنظیمات ماژول
 در فایل 'chrono_config.h' تنظیماتی برای استفاده از ماژول وجود دارد.
@@ -94,7 +76,7 @@ printf("Timespan is %f us\n", diffUs);
 - حداکثر مقدار تیک باید مشخص شود
 - زمان هر تیک بر حسب نانوثانیه باید مشخص شود.
 - نوع متغیر استفاده شده برای تیک باید مشخص شود که هر یک از انواع primitive از جنس unsigned قابل استفاده است. این مقدار بر اساس این تعیین میشود که اندازه تیک موجود در سیستم چند بیت است.
-- نوع متغیر استفاده شده برای زمان باید مشخص شود که هر یک از انواع primitive از جنس unsigned و یا float و double قابل استفاده است. این نوع برای هر یک از مقیاس های ثانیه، میلی ثانیه و میکروثانیه به طور جداگانه باید مشخص شود.
+- نوع متغیر استفاده شده برای زمان باید مشخص شود که هر یک از انواع primitive از جنس unsigned قابل استفاده است. این نوع برای هر یک از مقیاس های ثانیه، میلی ثانیه و میکروثانیه به طور جداگانه باید مشخص شود.
 
 ### انتخاب فرکانس شمارنده و زمان هر تیک
 
@@ -156,11 +138,130 @@ printf("Timespan is %f us\n", diffUs);
 	- به صورت سخت افزاری و بوسیله یک تایمر 16 بیتی و اینتراپت سرریز آن در میکروکنترلر ایجاد شود.
 	- در صورت استفاده از SoC ها به صورت یک ماژوب شمارنده در بخش FPGA پیاده سازی شود.
 ## محدودیت ها
-اندازه گیری زمان در این روش محدود به حداکثر زمانی است که مقدار متغیر یک بار سرریز می شود. به عنوان مثال اگر از یک شمارنده 32 بیتی استفاده شود و زمان هر تیک یک میکروثانیه باشد، این زمان حدود 71 ثانیه و در صورت استفاده از تیک  یک دهم میکروثانیه، این زمان حدود 7 ثانیه می شود. از آنجایی که در اکثریت قریب به اتفاق موارد، اندازه گیری زمانی نرم افزار در حد 
-میکروثانیه و میلی ثانیه است، این محدودیت مشکل خاصی ایجاد نمی کند. برای اندازه گیری زمان های بیشتر معمولا دقت بالایی (در حد میکروثانیه) مدنظر نیست و از RTC استفاده می شود.
 
- ## مطالب مرتبط
+برای اندازه‌گیری فاصله با تیک خام، زمان باید کمتر از یک دور شمارنده باشد. دورهٔ شمارندهٔ ۳۲ بیتی با TOP کامل در 1 MHz حدود ۷۱٫۵۸ دقیقه و در 10 MHz حدود ۷٫۱۶ دقیقه است. برای بازه‌های بلندتر از تیک پیوسته با رعایت قرارداد Maker و ظرفیت نوع خروجی استفاده کنید.
+
+## ارزیابی کارایی و مصرف حافظه
+
+### مشخصات سخت‌افزار و شرایط آزمایش
+
+| مشخصه | مقدار یا تنظیم |
+|---|---|
+| برد و تراشه | NUCLEO-L432KC با STM32L432KC، بازبینی Z |
+| پردازنده و کلاک | Arm Cortex-M4F، کلاک داخلی HSI16 با فرکانس اسمی 16 MHz |
+| کامپایلر | Armclang 6.21 در Keil MDK، استاندارد C11 |
+| تنظیمات ساخت | `-O0` بدون بهینه‌سازی، `-O2` و `-O3` با بهینه‌سازی، بدون LTO و با کنترل‌های کتابخانه |
+| اجرای برنامه | از Flash با صفر چرخهٔ انتظار، کش دستور و داده فعال، پیش‌خوانی غیرفعال |
+| منبع تیک | TIM2، شمارندهٔ ۳۲ بیتی بالارونده با `TOP = 0xFFFFFFFF` |
+| تیک Chrono و ChronoLong | 1 MHz، هر تیک 1 µs |
+| تیک ChronoHr | 16 MHz، هر تیک 62.5 ns، خروجی `float` |
+| ابزار سنجش زمان | شمارندهٔ چرخه‌های پردازنده `DWT CYCCNT` |
+| نمونه‌برداری | یک دور گرم‌کردن و 101 نمونه برای هر مسیر، دو اجرا برای هر ترکیب |
+| بار پردازنده | بدون بار وقفهٔ برنامه، با توقف TIM2 هنگام سنجش هر فراخوانی برای ثابت ماندن مسیر اجرا |
+
+### کرونو مقدار تیک را چگونه می‌خواند؟
+
+در هر دو روش، منبع تیک همان رجیستر شمارندهٔ تایمر `TIM2` است. هنگام راه‌اندازی مشخص می‌کنیم که کرونو برای خواندن تیک به چه چیزی دسترسی دارد.
+
+| روش خواندن تیک | نمونهٔ راه‌اندازی Chrono | هنگام خواندن تیک چه اتفاقی می‌افتد؟ |
+|---|---|---|
+| با آدرس رجیستر | `fChrono_Init(&TIM2->CNT)` | کرونو مقدار شمارنده را از آدرسی که دریافت کرده می‌خواند. |
+| با تابع | `fChrono_Init(readTimer)` | کرونو تابع معرفی‌شده توسط برنامه را صدا می‌زند. این تابع مقدار همان شمارنده را برمی‌گرداند. |
+
+تابع استفاده‌شده در [برنامهٔ آزمایش](benchmark/main.c) فقط یک رجیستر را می‌خواند.
+
+```c
+static uint32_t readTimer(void) {
+    return TIM2->CNT;
+}
+```
+
+این دو روش در دو ساخت جداگانه با تنظیم `TICK_TYPE_VARIABLE` یا `TICK_TYPE_FUNCTION` آزمایش شده‌اند. اگر تابع برنامهٔ شما محاسبات دیگری هم انجام دهد، هزینهٔ آن در زمان خواندن تیک دیده می‌شود.
+
+### مصرف حافظهٔ هر ماژول بدون بهینه‌سازی
+
+در این جدول و جدول بعدی، سطح بهینه‌سازی `-O0` است و کرونو تیک را با آدرس رجیستر می‌خواند. RAM ایستا بین همهٔ نمونه‌های ماژول مشترک است. برای هر نمونه‌ای که برنامه می‌سازد، اندازهٔ شیء را جداگانه در نظر بگیرید.
+
+| ماژول | RAM ایستای مشترک (بایت) | اندازهٔ هر شیء (بایت) | اندازهٔ کد لینک‌شده (بایت) |
+|---|---:|---:|---:|
+| Chrono | 40 | 20 | 912 |
+| ChronoHr | 48 | 20 | 656 |
+| ChronoLong | 0 | 32 | 144 |
+
+### اندازهٔ کد و مصرف پشتهٔ توابع منتخب بدون بهینه‌سازی
+
+مصرف پشته فقط به خود تابع مربوط است. برای محاسبهٔ بیشترین پشتهٔ مورد نیاز باید توابعی را هم که از داخل آن فراخوانی می‌شوند در نظر گرفت.
+
+| تابع | اندازهٔ کد (بایت) | پشتهٔ خود تابع (بایت) |
+|---|---:|---:|
+| fChrono_GetTick | 46 | 4 |
+| fChrono_ContinuousMaker_Run | 58 | 4 |
+| fChrono_GetContinuousTick | 96 | 16 |
+| fChrono_GetContinuousTickMs | 60 | 16 |
+| fChronoHr_ContinuousMaker_Run | 78 | 4 |
+| fChronoHr_GetContinuousTick | 92 | 24 |
+| fChronoHr_GetContinuousTickNs | 56 | 8 |
+| fChronoLong_ElapsedMs | 116 | 48 |
+
+### اثر بهینه‌سازی بر مصرف حافظه
+
+| سطح بهینه‌سازی | RAM پایه (بایت) | RAM بخش HR (بایت) | کل RAM ایستا (بایت) | اندازهٔ کد با آدرس رجیستر (بایت) | اندازهٔ کد با تابع (بایت) |
+|---|---:|---:|---:|---:|---:|
+| O0 | 40 | 48 | 88 | 1712 | 1776 |
+| O2 | 24 | 34 | 58 | 1284 | 1334 |
+| O3 | 44 | 64 | 108 | 888 | 940 |
+
+اندازهٔ کد از مجموع ستون `Code` سه ماژول در گزارش لینک به دست آمده است. RAM ایستا مجموع بخش‌های `RW` و `ZI` است و در هر دو روش خواندن تیک یکسان بود. سهم ChronoLong در هر سه سطح صفر بود. در این آزمایش، **O2 کمترین RAM ایستا** و **O3 کمترین فضای کد** را مصرف کرد.
+
+### اثر بهینه‌سازی بر زمان اجرای توابع
+
+هر عدد نشان می‌دهد یک فراخوانی چند سیکل CPU مصرف کرده است. **عدد کمتر یعنی اجرای سریع‌تر.** برای تبدیل سیکل به میکروثانیه در فرکانس 16 MHz، عدد را بر 16 تقسیم کنید.
+
+برای نمونه، در سطح `-O2` تابع `fChrono_GetContinuousTick()` در حالت عادی با آدرس رجیستر 33 سیکل و با فراخوانی `readTimer()` تعداد 52 سیکل مصرف کرد. اختلاف این دو روش در این آزمایش حدود 1.19 میکروثانیه بود.
+
+#### خواندن شمارنده از طریق آدرس رجیستر `TIM2->CNT`
+
+| تابع | شرایط اجرا | O0 (سیکل) | O2 (سیکل) | O3 (سیکل) |
+|---|---|---:|---:|---:|
+| `fChrono_GetTick` | عادی | 29 | 23 | 18 |
+| `fChrono_ContinuousMaker_Run` | عادی | 28 | 23 | 20 |
+| `fChrono_ContinuousMaker_Run` | با حفاظت وقفه | 40 | 26 | 24 |
+| `fChrono_ContinuousMaker_Run` | پس از سرریز | 39 | 29 | 23 |
+| `fChrono_GetContinuousTick` | عادی | 46 | 33 | 24 |
+| `fChrono_GetContinuousTick` | پس از سرریز | 55 | 35 | 25 |
+| `fChrono_GetContinuousTickUs` | عادی | 186 | 36 | 26 |
+| `fChrono_GetContinuousTickMs` | عادی | 138 | 108 | 96 |
+| `fChronoHr_ContinuousMaker_Run` | عادی | 41 | 30 | 24 |
+| `fChronoHr_ContinuousMaker_Run` | پس از سرریز | 49 | 36 | 26 |
+| `fChronoHr_GetContinuousTick` | عادی | 46 | 34 | 24 |
+| `fChronoHr_GetContinuousTick` | پس از سرریز | 63 | 35 | 25 |
+| `fChronoHr_GetContinuousTickNs` | عادی | 180 | 119 | 109 |
+| `fChronoLong_ElapsedMs` | عادی | 249 | 182 | 169 |
+
+#### خواندن شمارنده با فراخوانی تابع `readTimer()`
+
+| تابع | شرایط اجرا | O0 (سیکل) | O2 (سیکل) | O3 (سیکل) |
+|---|---|---:|---:|---:|
+| `fChrono_GetTick` | عادی | 47 | 30 | 25 |
+| `fChrono_ContinuousMaker_Run` | عادی | 46 | 39 | 35 |
+| `fChrono_ContinuousMaker_Run` | با حفاظت وقفه | 58 | 44 | 40 |
+| `fChrono_ContinuousMaker_Run` | پس از سرریز | 56 | 45 | 38 |
+| `fChrono_GetContinuousTick` | عادی | 61 | 52 | 38 |
+| `fChrono_GetContinuousTick` | پس از سرریز | 71 | 55 | 41 |
+| `fChrono_GetContinuousTickUs` | عادی | 202 | 51 | 38 |
+| `fChrono_GetContinuousTickMs` | عادی | 154 | 116 | 103 |
+| `fChronoHr_ContinuousMaker_Run` | عادی | 59 | 46 | 39 |
+| `fChronoHr_ContinuousMaker_Run` | پس از سرریز | 69 | 51 | 42 |
+| `fChronoHr_GetContinuousTick` | عادی | 63 | 48 | 38 |
+| `fChronoHr_GetContinuousTick` | پس از سرریز | 80 | 49 | 39 |
+| `fChronoHr_GetContinuousTickNs` | عادی | 197 | 126 | 118 |
+| `fChronoLong_ElapsedMs` | عادی | 264 | 191 | 177 |
+
+«با حفاظت وقفه» شامل ذخیرهٔ ماسک وقفه، بستن وقفه‌های قابل‌ماسک، اجرای تابع و بازیابی ماسک قبلی است. «پس از سرریز» یعنی TIM2 از بیشینه به صفر برگشته و Maker هنوز این سرریز را ثبت نکرده است.
+
+از میانهٔ 101 نمونه، هزینهٔ دو قرائت شمارندهٔ چرخه در همان ساخت کسر شده است. این هزینه در O0 چهار سیکل و در O2 و O3 یک سیکل بود. هر شش پیکربندی در اجرای دوم نتایج یکسانی با اجرای اول داشتند. آزمون پیوستگی هنگام سرریز برای Chrono و ChronoHr در هر ۱۲ اجرا موفق بود. این اندازه‌گیری‌ها تأخیر وقفه یا کران بدترین زمان اجرا را تعیین نمی‌کنند.
+
+[نتایج کامل ۲۴ مسیر و راهنمای اجرای آزمایش روی برد](benchmark/README.md) · [راهنمای آزمون‌های نرم‌افزاری](test/README.md)
+
+## مطالب مرتبط
 - [ماژول runtime_scaler](https://github.com/faraabin/runtime_scaler)
-
-
-
