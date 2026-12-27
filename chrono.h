@@ -260,12 +260,27 @@ typedef struct {
 void fChrono_ContinuousMaker_Run(void);
 
 /**
- * @brief Returns the availability of corresponding tick after initialization of the chrono module.
- * 
- * @retval isTickAvailable: Is corresponding tick available.
+ * @brief Reports whether the integer tick count per microsecond is nonzero.
+ * @return TRUE after successful initialization if the count is nonzero.
+ * @note For exact conversion, the positive tick period in nanoseconds must
+ *       divide 1000 evenly. This function does not check the remainder.
  */
 bool_t fChrono_IsTickUsAvailable(void);
+
+/**
+ * @brief Reports whether the integer tick count per millisecond is nonzero.
+ * @return TRUE after successful initialization if the count is nonzero.
+ * @note For exact conversion, the positive tick period in nanoseconds must
+ *       divide 1000000 evenly. This function does not check the remainder.
+ */
 bool_t fChrono_IsTickMsAvailable(void);
+
+/**
+ * @brief Reports whether the integer tick count per second is nonzero.
+ * @return TRUE after successful initialization if the count is nonzero.
+ * @note For exact conversion, the positive tick period in nanoseconds must
+ *       divide 1000000000 evenly. This function does not check the remainder.
+ */
 bool_t fChrono_IsTickSAvailable(void);
 
 /**
