@@ -61,11 +61,38 @@ printf("Span: %lu us\n", (unsigned long)fChrono_TimeSpanUs(startTick, endTick));
 
 ### محاسبهٔ اختلاف دو تیک
 
-تابع `fChrono_TimeSpanTick(startTick, endTick)` در `chrono.h` تعریف شده و حتی با فعال بودن `CHRONO_USE_FULL_ASSERT` پیش از `fChrono_Init()` هم اختلاف دو تیک را محاسبه می‌کند. خواندن تیک از سخت‌افزار و تبدیل اختلاف به میکروثانیه، میلی‌ثانیه یا ثانیه همچنان به راه‌اندازی نیاز دارد.
+تابع `fChrono_TimeSpanTick(startTick, endTick)` در `chrono.h` تعریف شده و حتی با فعال بودن `CHRONO_USE_FULL_ASSERT` پیش از `fChrono_Init()` هم اختلاف دو تیک را محاسبه می‌کند. خواندن تیک از سخت‌افزار و استفاده از `fChrono_TimeSpanUs/Ms/S` همچنان به راه‌اندازی نیاز دارد.
 
 دو نمونه باید از یک پیکربندی و در بازهٔ صفر تا `CHRONO_TICK_TOP_VALUE` باشند. برای شمارندهٔ نزولی از مقادیر نرمال‌شده مانند خروجی `fChrono_GetTick()` استفاده کنید. فاصلهٔ واقعی باید کمتر از یک دورهٔ کامل باشد. مثلاً برای TOP برابر ۹۹۹۹، اختلاف تیک ۹۹۹۸ تا ۱ برابر ۳ است. دو نمونهٔ برابر همیشه نتیجهٔ صفر می‌دهند.
 
 برای مهاجرت، همهٔ مصرف‌کنندگان را با هدر جدید و تنظیمات تیک یکسان دوباره کامپایل کنید. این تابع اکنون `static inline` است و نماد خارجی قبلی در `chrono.c` وجود ندارد.
+
+### محاسبات مستقل روی تیک و مدت زمان
+
+ده تابع زیر در `chrono.h` با `CHRONO_STATIC_INLINE` تعریف شده‌اند. پیش از Init هم قابل استفاده‌اند، وضعیت کرونو را تغییر نمی‌دهند و سخت‌افزار را نمی‌خوانند. تنظیمات تیک را در تمام فایل‌های برنامه یکسان نگه دارید.
+
+| عملیات | نانوثانیه | میکروثانیه | میلی‌ثانیه | ثانیه |
+|---|---|---|---|---|
+| مدت برحسب تیک به `double` | `fChrono_TicksToNs` | `fChrono_TicksToUs` | `fChrono_TicksToMs` | `fChrono_TicksToS` |
+| مدت صحیح به تیک | `fChrono_NsToTicks` | `fChrono_UsToTicks` | `fChrono_MsToTicks` | `fChrono_SToTicks` |
+
+برای نمونه، در پیکربندی با تیک ۴۰۰ نانوثانیه‌ای و TOP حداقل ۳، ده تیک برابر ۴ میکروثانیه است. یک میکروثانیه معادل ۲٫۵ تیک است و برای جلوگیری از اجرای زودهنگام به ۳ تیک گرد می‌شود.
+
+```c
+double elapsedUs = fChrono_TicksToUs(10U);
+tick_t delay;
+if (fChrono_UsToTicks(1U, CHRONO_ROUND_UP, &delay) == CHRONO_OK) {
+    tick_t deadline = fChrono_AddTicks(start, delay);
+    /* start is a normalized sample in [0, TOP]. */
+}
+```
+
+- توابع `TicksTo...` تمام مقادیر `tick_t` را به‌عنوان مدت می‌پذیرند. ضریب پیش از ضرب به `double` گرد می‌شود. در binary64 بالاتر از ۲ به توان ۵۳ همهٔ اعداد صحیح متوالی قابل تفکیک نیستند. تبدیل رفت و برگشتی از طریق ممیز شناور تضمین نمی‌شود.
+- توابع `...ToTicks` مدت `uint64_t`، سیاست `eChronoRounding` و اشاره‌گر `tick_t *` می‌گیرند. `CHRONO_ROUND_DOWN` بخش کسری را حذف می‌کند، `CHRONO_ROUND_UP` هر کسر را یک تیک کامل می‌شمارد و `CHRONO_ROUND_NEAREST` نزدیک‌ترین عدد را با گرد کردن نیم‌تیک به بالا برمی‌گزیند.
+- نتیجه پس از گرد کردن باید بین صفر و TOP باشد. صفر معتبر است. در موفقیت `CHRONO_OK` و در شکست یکی از خطاهای `CHRONO_ERROR_TICK_TOP_ZERO`، `CHRONO_ERROR_TICK_TO_NS_ZERO`، `CHRONO_ERROR_TICK_PTR_ERROR`، `CHRONO_ERROR_INVALID_ROUNDING` یا `CHRONO_ERROR_TIME_OUT_OF_RANGE` برمی‌گردد. در شکست خروجی تغییر نمی‌کند.
+- توابع `fChrono_AddTicks(tick, duration)` و `fChrono_SubtractTicks(tick, duration)` نقطهٔ زمانی را به پیمانهٔ TOP + 1 جابه‌جا می‌کنند. هر دو آرگومان باید در بازهٔ صفر تا TOP باشند. این پیش‌شرط در زمان اجرا بررسی نمی‌شود. برای TOP برابر ۱۹۹، افزودن ۱۰ به ۱۹۵ نتیجهٔ ۵ دارد و کم کردن ۱۰ از ۵ نتیجهٔ ۱۹۵.
+
+ضریب تیک باید یک عدد صحیح مثبت قابل نمایش در `uint32_t` و TOP باید مثبت و قابل نمایش در `tick_t` بدون علامت باشد. تبدیل‌های مستقل نسبت‌های غیرصحیح را پوشش می‌دهند. محدودیت ضریب صحیح در بخش تنظیمات برای توابع قبلی همچنان برقرار است. [گزارش آزمون و اندازه‌گیری](benchmark/README.md) را ببینید.
 
 ### تیک پیوسته و مهاجرت ChronoHr
 

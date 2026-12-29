@@ -22,6 +22,11 @@ extern "C" tick_t readTick(void) { return counter; }
 #endif
 
 int main() {
+  tick_t ticks = 0;
+  assert(fChrono_NsToTicks(1500U, CHRONO_ROUND_NEAREST, &ticks) == CHRONO_OK);
+  assert(ticks == 2U && fChrono_TicksToUs(ticks) == 2.0);
+  assert(fChrono_AddTicks(CHRONO_TICK_TOP_VALUE, ticks) == 1U);
+  assert(fChrono_SubtractTicks(1U, ticks) == CHRONO_TICK_TOP_VALUE);
   assert(fChrono_TimeSpanTick(CHRONO_TICK_TOP_VALUE, 0U) == 1U);
   assert(fChrono_Init(SOURCE) == CHRONO_OK);
   assert(fChronoHr_Init(SOURCE) == CHRONO_HR_OK);

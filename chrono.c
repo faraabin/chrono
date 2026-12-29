@@ -313,7 +313,7 @@ CHRONO_STATIC_INLINE uint64_t fGetContinuousTime(uint32_t factor);
 /**
  * @brief Initializes chrono module in VARIABLE mode based on specified parameters.
  * 
- * @attention Initialize Chrono before using its other functions, except fChrono_TimeSpanTick().
+ * @attention Only the pure tick arithmetic and duration conversions work before Init.
  * 
  * @note This function is only available when CHRONO_TICK_TYPE is TICK_TYPE_VARIABLE.
  *
@@ -367,7 +367,7 @@ chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
 /**
  * @brief Initializes chrono module in FUNCTION mode based on specified parameters.
  * 
- * @attention Initialize Chrono before using its other functions, except fChrono_TimeSpanTick().
+ * @attention Only the pure tick arithmetic and duration conversions work before Init.
  * 
  * @note This function is only available when CHRONO_TICK_TYPE is TICK_TYPE_FUNCTION.
  *

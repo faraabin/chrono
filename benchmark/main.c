@@ -31,7 +31,14 @@ static uint32_t readTimer(void) { return TIM2->CNT; }
 #define SOURCE (&TIM2->CNT)
 #endif
 
+#ifdef BENCH_DURATION
+enum { SAMPLES = 101, ROWS = 34 };
+static volatile uint64_t durationUs = 17;
+static volatile tick_t x = 15, y = 25, sink;
+static volatile double realTime;
+#else
 enum { SAMPLES = 101, ROWS = 24 };
+#endif
 volatile struct {
   uint32_t done, clock, flash, failures, baseSize, hrSize, longSize;
   uint32_t cycles[ROWS][SAMPLES];
@@ -135,6 +142,27 @@ int main(void) {
     wrap();
     TIME(before = fChronoHr_GetContinuousTick());
     TIME(fChronoHr_ContinuousMaker_Run());
+#ifdef BENCH_DURATION
+    tick_t out = 0;
+    const uint32_t ns = CHRONO_TICK_TO_NANOSECOND_COEF;
+    const tick_t expected = (17000U + ns - 1U) / ns;
+    TIME(sink = 17U);
+    TIME(sink = (tick_t)durationUs);
+    TIME(sink = fChrono_UsToTicks(17U, CHRONO_ROUND_UP, &out) == CHRONO_OK ? out : 0U);
+    if (sink != expected) ++results.failures;
+    TIME(sink = fChrono_UsToTicks(durationUs, CHRONO_ROUND_UP, &out) == CHRONO_OK ? out : 0U);
+    if (sink != expected) ++results.failures;
+    /* Directly time the general algorithm for the same input and policy. */
+    TIME(sink = fChrono_ScaleTicks_(durationUs, 1000U, ns, CHRONO_ROUND_UP, &out) == CHRONO_OK ? out : 0U);
+    if (sink != expected) ++results.failures;
+    TIME(sink = fChrono_AddTicks(x, y));
+    if (sink != 40U) ++results.failures;
+    TIME(sink = fChrono_SubtractTicks(x, y));
+    if (sink != UINT32_MAX - 9U) ++results.failures;
+    TIME(sink = fChrono_TimeSpanTick(y, x));
+    TIME(realTime = fChrono_TicksToUs(x));
+    TIME(realTime = (double)x * ns / 1000.0);
+#endif
     if (row != ROWS || before != (1ULL << 32) + TIM2->CNT ||
         before != fChronoHr_GetContinuousTick()) {
       ++results.failures;

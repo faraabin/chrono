@@ -50,7 +50,8 @@ extern "C" {
 /**
  * @brief Duration of one counter tick in nanoseconds (positive integer).
  *
- * @note Chrono uses integer conversion factors to reduce runtime overhead.
+ * @note The standalone duration conversions accept any positive uint32_t
+ *       period in ns. The existing timer APIs use integer conversion factors.
  *       Choose a tick period that divides each required time unit exactly.
  *       For a tick period of T nanoseconds, the conditions are:
  * @code
