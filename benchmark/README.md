@@ -38,23 +38,23 @@ foreach ($level in 0, 2, 3) {
 
 | سطح | ماژول | اندازهٔ کد با آدرس رجیستر | اندازهٔ کد با تابع | دادهٔ مقداردهی‌شده (RW) | دادهٔ صفرشونده (ZI) |
 |---|---|---:|---:|---:|---:|
-| O0 | Chrono | 912 | 950 | 40 | 0 |
+| O0 | Chrono | 854 | 888 | 28 | 0 |
 | O0 | ChronoHr | 656 | 682 | 48 | 0 |
-| O0 | ChronoLong | 144 | 144 | 0 | 0 |
-| O2 | Chrono | 680 | 728 | 0 | 24 |
+| O0 | ChronoLong | 96 | 96 | 0 | 0 |
+| O2 | Chrono | 642 | 690 | 0 | 22 |
 | O2 | ChronoHr | 542 | 544 | 8 | 26 |
-| O2 | ChronoLong | 62 | 62 | 0 | 0 |
-| O3 | Chrono | 440 | 488 | 0 | 44 |
+| O2 | ChronoLong | 44 | 44 | 0 | 0 |
+| O3 | Chrono | 426 | 486 | 0 | 36 |
 | O3 | ChronoHr | 384 | 388 | 8 | 56 |
-| O3 | ChronoLong | 64 | 64 | 0 | 0 |
+| O3 | ChronoLong | 44 | 44 | 0 | 0 |
 
 ### اندازهٔ کل برنامهٔ آزمایش و محل ذخیرهٔ نتایج در RAM
 
 | سطح | حجم فایل باینری با آدرس رجیستر (بایت) | حجم فایل باینری با تابع (بایت) | آدرس results در این ساخت |
 |---|---:|---:|---|
-| O0 | 6680 | 6752 | `0x200000B8` |
-| O2 | 5008 | 5032 | `0x200000CC` |
-| O3 | 4608 | 4632 | `0x200000D0` |
+| O0 | 6632 | 6696 | `0x200000B0` |
+| O2 | 5040 | 5096 | `0x200000C4` |
+| O3 | 4672 | 4728 | `0x200000C8` |
 
 در ستون Code فایل map، دادهٔ درون کد نیز حساب می‌شود. حافظهٔ هم‌ترازی، پشته و اشیای کاربر در RW و ZI ماژول‌ها منظور نشده‌اند.
 
@@ -65,6 +65,7 @@ foreach ($level in 0, 2, 3) {
 ## روش اندازه‌گیری
 
 - HSI16 با فرکانس اسمی 16 MHz و تقسیم‌کننده‌های یک، اجرای کد از Flash، بدون SysTick یا بار وقفهٔ برنامه. TIM2 بالاروندهٔ ۳۲ بیتی برای پایه و Long با 1 MHz و برای HR با 16 MHz تنظیم می‌شود. HR خروجی float دارد.
+- پس از درخواست به‌روزرسانی تایمر، برنامه تا فعال شدن UIF صبر می‌کند و مقدار اولیهٔ ۱۰۰ را پس از نوشتن بررسی می‌کند.
 - هر دور ابتدا نمونهٔ عادی و سپس عبور واقعی TIM2 از TOP کامل را بررسی می‌کند. شمارنده هنگام زمان‌سنجی فراخوانی‌ها متوقف است تا مسیر ثابت بماند. Getter پیش از Maker و پس از آن باید همان تیک ۶۴ بیتی را با یک دور جبران برگرداند. IsTimeout روی آستانه اجرا می‌شود.
 - پس از یک دور گرم‌کردن، 101 نمونه برای هر ردیف با DWT CYCCNT ثبت می‌شود. کد ماژول‌ها در واحدهای ترجمهٔ جداگانه است. ثبت نمونه‌ها بیرون بازهٔ زمان‌سنجی انجام می‌شود. ردیف PRIMASK شامل ذخیره، بستن و بازیابی ماسک است. برای ردیف ترکیبی همین عملیات دور Maker انجام می‌شود.
 - ستون‌ها به ترتیب نام مسیر، کمینه، میانه، صدک ۹۹ به روش نزدیک‌ترین رتبه و بیشینهٔ خام به چرخه، تفاضل میانه از میانهٔ جفت قرائت خالی و معادل این تفاضل به میکروثانیه هستند. این تفاضل برآورد سربار فراخوانی در همین برنامه است. تأخیر ISR، بار محصول، دقت نوسان‌ساز و کران بدترین حالت به آزمایش جدا نیاز دارند.
@@ -81,9 +82,9 @@ foreach ($level in 0, 2, 3) {
 
 | سطح بهینه‌سازی | RAM پایه (بایت) | RAM بخش HR (بایت) | کل RAM ایستا (بایت) | اندازهٔ کد با آدرس رجیستر (بایت) | اندازهٔ کد با تابع (بایت) |
 |---|---:|---:|---:|---:|---:|
-| O0 | 40 | 48 | 88 | 1712 | 1776 |
-| O2 | 24 | 34 | 58 | 1284 | 1334 |
-| O3 | 44 | 64 | 108 | 888 | 940 |
+| O0 | 28 | 48 | 76 | 1606 | 1666 |
+| O2 | 22 | 34 | 56 | 1228 | 1278 |
+| O3 | 36 | 64 | 100 | 854 | 918 |
 
 ارقام برحسب بایت‌اند. کد، مجموع ستون Code سه ماژول در خروجی لینک است. RAM فقط حافظهٔ ایستای ماژول‌ها را شامل می‌شود و سهم Long در هر سه سطح صفر است. در این ساخت، O2 کمترین RAM را مصرف کرد. در O3 کامپایلر متغیرها را در بخش‌های `.L_MergedGlobals` قرار داد و اندازهٔ بخش‌های داده افزایش یافت.
 
@@ -96,26 +97,26 @@ foreach ($level in 0, 2, 3) {
 | مسیر آزمایش | O0 (سیکل) | O2 (سیکل) | O3 (سیکل) |
 |---|---:|---:|---:|
 | `PRIMASK` | 12 | 6 | 6 |
-| `GetTick` | 29 | 23 | 18 |
-| `ContinuousMaker_Run` | 28 | 23 | 20 |
+| `GetTick` | 29 | 24 | 18 |
+| `ContinuousMaker_Run` | 28 | 22 | 20 |
 | `ContinuousMaker_Run+PRIMASK` | 40 | 26 | 24 |
 | `GetContinuousTick` | 46 | 33 | 24 |
-| `GetContinuousTickUs` | 186 | 36 | 26 |
-| `GetContinuousTickMs` | 138 | 108 | 96 |
+| `GetContinuousTickUs` | 181 | 33 | 24 |
+| `GetContinuousTickMs` | 132 | 100 | 92 |
 | `Start` | 43 | 26 | 24 |
-| `Long_Start` | 164 | 126 | 114 |
-| `ElapsedUs` | 63 | 33 | 30 |
-| `Long_ElapsedMs` | 249 | 182 | 169 |
-| `Stop` | 45 | 28 | 23 |
-| `IsTimeout` | 79 | 40 | 37 |
-| `GetContinuousTick+wrap` | 55 | 35 | 25 |
-| `ContinuousMaker_Run+wrap` | 39 | 29 | 23 |
+| `Long_Start` | 158 | 117 | 108 |
+| `ElapsedUs` | 63 | 32 | 29 |
+| `Long_ElapsedMs` | 226 | 169 | 160 |
+| `Stop` | 45 | 27 | 23 |
+| `IsTimeout` | 83 | 40 | 36 |
+| `GetContinuousTick+wrap` | 55 | 33 | 24 |
+| `ContinuousMaker_Run+wrap` | 39 | 28 | 22 |
 | `Hr_GetTick` | 29 | 23 | 18 |
-| `Hr_ContinuousMaker_Run` | 41 | 30 | 24 |
+| `Hr_ContinuousMaker_Run` | 41 | 29 | 23 |
 | `Hr_GetContinuousTick` | 46 | 34 | 24 |
-| `Hr_GetContinuousTickNs` | 180 | 119 | 109 |
-| `Hr_Start` | 43 | 27 | 23 |
-| `Hr_ElapsedNs` | 218 | 187 | 182 |
+| `Hr_GetContinuousTickNs` | 182 | 156 | 149 |
+| `Hr_Start` | 43 | 26 | 22 |
+| `Hr_ElapsedNs` | 221 | 186 | 184 |
 | `Hr_GetContinuousTick+wrap` | 63 | 35 | 25 |
 | `Hr_ContinuousMaker_Run+wrap` | 49 | 36 | 26 |
 
@@ -124,26 +125,26 @@ foreach ($level in 0, 2, 3) {
 | مسیر آزمایش | O0 (سیکل) | O2 (سیکل) | O3 (سیکل) |
 |---|---:|---:|---:|
 | `PRIMASK` | 12 | 6 | 6 |
-| `GetTick` | 47 | 30 | 25 |
+| `GetTick` | 47 | 29 | 25 |
 | `ContinuousMaker_Run` | 46 | 39 | 35 |
 | `ContinuousMaker_Run+PRIMASK` | 58 | 44 | 40 |
-| `GetContinuousTick` | 61 | 52 | 38 |
-| `GetContinuousTickUs` | 202 | 51 | 38 |
-| `GetContinuousTickMs` | 154 | 116 | 103 |
+| `GetContinuousTick` | 62 | 52 | 38 |
+| `GetContinuousTickUs` | 197 | 53 | 39 |
+| `GetContinuousTickMs` | 148 | 108 | 96 |
 | `Start` | 60 | 43 | 40 |
-| `Long_Start` | 180 | 134 | 121 |
-| `ElapsedUs` | 79 | 49 | 46 |
-| `Long_ElapsedMs` | 264 | 191 | 177 |
-| `Stop` | 61 | 43 | 40 |
-| `IsTimeout` | 97 | 62 | 59 |
-| `GetContinuousTick+wrap` | 71 | 55 | 41 |
+| `Long_Start` | 174 | 126 | 114 |
+| `ElapsedUs` | 80 | 49 | 46 |
+| `Long_ElapsedMs` | 241 | 178 | 166 |
+| `Stop` | 62 | 43 | 40 |
+| `IsTimeout` | 101 | 62 | 59 |
+| `GetContinuousTick+wrap` | 71 | 54 | 40 |
 | `ContinuousMaker_Run+wrap` | 56 | 45 | 38 |
 | `Hr_GetTick` | 47 | 29 | 25 |
 | `Hr_ContinuousMaker_Run` | 59 | 46 | 39 |
 | `Hr_GetContinuousTick` | 63 | 48 | 38 |
-| `Hr_GetContinuousTickNs` | 197 | 126 | 118 |
+| `Hr_GetContinuousTickNs` | 199 | 164 | 159 |
 | `Hr_Start` | 58 | 42 | 39 |
-| `Hr_ElapsedNs` | 228 | 197 | 195 |
+| `Hr_ElapsedNs` | 229 | 199 | 197 |
 | `Hr_GetContinuousTick+wrap` | 80 | 49 | 39 |
 | `Hr_ContinuousMaker_Run+wrap` | 69 | 51 | 42 |
 
@@ -158,22 +159,22 @@ foreach ($level in 0, 2, 3) {
 | ContinuousMaker_Run | 32 | 32 | 32 | 32 | 28 | 1.7500 |
 | ContinuousMaker_Run+PRIMASK | 44 | 44 | 44 | 44 | 40 | 2.5000 |
 | GetContinuousTick | 50 | 50 | 50 | 50 | 46 | 2.8750 |
-| GetContinuousTickUs | 190 | 190 | 190 | 190 | 186 | 11.6250 |
-| GetContinuousTickMs | 142 | 142 | 142 | 142 | 138 | 8.6250 |
+| GetContinuousTickUs | 185 | 185 | 185 | 185 | 181 | 11.3125 |
+| GetContinuousTickMs | 136 | 136 | 136 | 136 | 132 | 8.2500 |
 | Start | 47 | 47 | 47 | 47 | 43 | 2.6875 |
-| Long_Start | 168 | 168 | 168 | 168 | 164 | 10.2500 |
+| Long_Start | 162 | 162 | 162 | 162 | 158 | 9.8750 |
 | ElapsedUs | 67 | 67 | 67 | 67 | 63 | 3.9375 |
-| Long_ElapsedMs | 253 | 253 | 253 | 253 | 249 | 15.5625 |
+| Long_ElapsedMs | 230 | 230 | 230 | 230 | 226 | 14.1250 |
 | Stop | 49 | 49 | 49 | 49 | 45 | 2.8125 |
-| IsTimeout | 83 | 83 | 83 | 83 | 79 | 4.9375 |
+| IsTimeout | 87 | 87 | 87 | 87 | 83 | 5.1875 |
 | GetContinuousTick+wrap | 59 | 59 | 59 | 59 | 55 | 3.4375 |
 | ContinuousMaker_Run+wrap | 43 | 43 | 43 | 43 | 39 | 2.4375 |
 | Hr_GetTick | 33 | 33 | 33 | 33 | 29 | 1.8125 |
 | Hr_ContinuousMaker_Run | 45 | 45 | 45 | 45 | 41 | 2.5625 |
 | Hr_GetContinuousTick | 50 | 50 | 50 | 50 | 46 | 2.8750 |
-| Hr_GetContinuousTickNs | 184 | 184 | 184 | 184 | 180 | 11.2500 |
+| Hr_GetContinuousTickNs | 186 | 186 | 186 | 186 | 182 | 11.3750 |
 | Hr_Start | 47 | 47 | 47 | 47 | 43 | 2.6875 |
-| Hr_ElapsedNs | 222 | 222 | 222 | 222 | 218 | 13.6250 |
+| Hr_ElapsedNs | 225 | 225 | 225 | 225 | 221 | 13.8125 |
 | Hr_GetContinuousTick+wrap | 67 | 67 | 67 | 67 | 63 | 3.9375 |
 | Hr_ContinuousMaker_Run+wrap | 53 | 53 | 53 | 53 | 49 | 3.0625 |
 
@@ -186,23 +187,23 @@ foreach ($level in 0, 2, 3) {
 | GetTick | 51 | 51 | 51 | 51 | 47 | 2.9375 |
 | ContinuousMaker_Run | 50 | 50 | 50 | 50 | 46 | 2.8750 |
 | ContinuousMaker_Run+PRIMASK | 62 | 62 | 62 | 62 | 58 | 3.6250 |
-| GetContinuousTick | 65 | 65 | 65 | 65 | 61 | 3.8125 |
-| GetContinuousTickUs | 206 | 206 | 206 | 206 | 202 | 12.6250 |
-| GetContinuousTickMs | 158 | 158 | 158 | 158 | 154 | 9.6250 |
+| GetContinuousTick | 66 | 66 | 66 | 66 | 62 | 3.8750 |
+| GetContinuousTickUs | 201 | 201 | 201 | 201 | 197 | 12.3125 |
+| GetContinuousTickMs | 152 | 152 | 152 | 152 | 148 | 9.2500 |
 | Start | 64 | 64 | 64 | 64 | 60 | 3.7500 |
-| Long_Start | 184 | 184 | 184 | 184 | 180 | 11.2500 |
-| ElapsedUs | 83 | 83 | 83 | 83 | 79 | 4.9375 |
-| Long_ElapsedMs | 268 | 268 | 268 | 268 | 264 | 16.5000 |
-| Stop | 65 | 65 | 65 | 65 | 61 | 3.8125 |
-| IsTimeout | 101 | 101 | 101 | 101 | 97 | 6.0625 |
+| Long_Start | 178 | 178 | 178 | 178 | 174 | 10.8750 |
+| ElapsedUs | 84 | 84 | 84 | 84 | 80 | 5.0000 |
+| Long_ElapsedMs | 245 | 245 | 245 | 245 | 241 | 15.0625 |
+| Stop | 66 | 66 | 66 | 66 | 62 | 3.8750 |
+| IsTimeout | 105 | 105 | 105 | 105 | 101 | 6.3125 |
 | GetContinuousTick+wrap | 75 | 75 | 75 | 75 | 71 | 4.4375 |
 | ContinuousMaker_Run+wrap | 60 | 60 | 60 | 60 | 56 | 3.5000 |
 | Hr_GetTick | 51 | 51 | 51 | 51 | 47 | 2.9375 |
 | Hr_ContinuousMaker_Run | 63 | 63 | 63 | 63 | 59 | 3.6875 |
 | Hr_GetContinuousTick | 67 | 67 | 67 | 67 | 63 | 3.9375 |
-| Hr_GetContinuousTickNs | 201 | 201 | 201 | 201 | 197 | 12.3125 |
+| Hr_GetContinuousTickNs | 203 | 203 | 203 | 203 | 199 | 12.4375 |
 | Hr_Start | 62 | 62 | 62 | 62 | 58 | 3.6250 |
-| Hr_ElapsedNs | 232 | 232 | 232 | 232 | 228 | 14.2500 |
+| Hr_ElapsedNs | 233 | 233 | 233 | 233 | 229 | 14.3125 |
 | Hr_GetContinuousTick+wrap | 84 | 84 | 84 | 84 | 80 | 5.0000 |
 | Hr_ContinuousMaker_Run+wrap | 73 | 73 | 73 | 73 | 69 | 4.3125 |
 
@@ -212,26 +213,26 @@ foreach ($level in 0, 2, 3) {
 |---|---:|---:|---:|---:|---:|---:|
 | empty | 1 | 1 | 1 | 1 | 0 | 0.0000 |
 | PRIMASK | 7 | 7 | 7 | 7 | 6 | 0.3750 |
-| GetTick | 24 | 24 | 24 | 24 | 23 | 1.4375 |
-| ContinuousMaker_Run | 24 | 24 | 24 | 24 | 23 | 1.4375 |
+| GetTick | 25 | 25 | 25 | 25 | 24 | 1.5000 |
+| ContinuousMaker_Run | 23 | 23 | 23 | 23 | 22 | 1.3750 |
 | ContinuousMaker_Run+PRIMASK | 27 | 27 | 27 | 27 | 26 | 1.6250 |
 | GetContinuousTick | 34 | 34 | 34 | 34 | 33 | 2.0625 |
-| GetContinuousTickUs | 37 | 37 | 37 | 37 | 36 | 2.2500 |
-| GetContinuousTickMs | 109 | 109 | 109 | 109 | 108 | 6.7500 |
+| GetContinuousTickUs | 34 | 34 | 34 | 34 | 33 | 2.0625 |
+| GetContinuousTickMs | 101 | 101 | 101 | 101 | 100 | 6.2500 |
 | Start | 27 | 27 | 27 | 27 | 26 | 1.6250 |
-| Long_Start | 127 | 127 | 127 | 127 | 126 | 7.8750 |
-| ElapsedUs | 34 | 34 | 34 | 34 | 33 | 2.0625 |
-| Long_ElapsedMs | 183 | 183 | 183 | 183 | 182 | 11.3750 |
-| Stop | 29 | 29 | 29 | 29 | 28 | 1.7500 |
+| Long_Start | 118 | 118 | 118 | 118 | 117 | 7.3125 |
+| ElapsedUs | 33 | 33 | 33 | 33 | 32 | 2.0000 |
+| Long_ElapsedMs | 170 | 170 | 170 | 170 | 169 | 10.5625 |
+| Stop | 28 | 28 | 28 | 28 | 27 | 1.6875 |
 | IsTimeout | 41 | 41 | 41 | 41 | 40 | 2.5000 |
-| GetContinuousTick+wrap | 36 | 36 | 36 | 36 | 35 | 2.1875 |
-| ContinuousMaker_Run+wrap | 30 | 30 | 30 | 30 | 29 | 1.8125 |
+| GetContinuousTick+wrap | 34 | 34 | 34 | 34 | 33 | 2.0625 |
+| ContinuousMaker_Run+wrap | 29 | 29 | 29 | 29 | 28 | 1.7500 |
 | Hr_GetTick | 24 | 24 | 24 | 24 | 23 | 1.4375 |
-| Hr_ContinuousMaker_Run | 31 | 31 | 31 | 31 | 30 | 1.8750 |
+| Hr_ContinuousMaker_Run | 30 | 30 | 30 | 30 | 29 | 1.8125 |
 | Hr_GetContinuousTick | 35 | 35 | 35 | 35 | 34 | 2.1250 |
-| Hr_GetContinuousTickNs | 120 | 120 | 120 | 120 | 119 | 7.4375 |
-| Hr_Start | 28 | 28 | 28 | 28 | 27 | 1.6875 |
-| Hr_ElapsedNs | 188 | 188 | 188 | 188 | 187 | 11.6875 |
+| Hr_GetContinuousTickNs | 157 | 157 | 157 | 157 | 156 | 9.7500 |
+| Hr_Start | 27 | 27 | 27 | 27 | 26 | 1.6250 |
+| Hr_ElapsedNs | 187 | 187 | 187 | 187 | 186 | 11.6250 |
 | Hr_GetContinuousTick+wrap | 36 | 36 | 36 | 36 | 35 | 2.1875 |
 | Hr_ContinuousMaker_Run+wrap | 37 | 37 | 37 | 37 | 36 | 2.2500 |
 
@@ -241,26 +242,26 @@ foreach ($level in 0, 2, 3) {
 |---|---:|---:|---:|---:|---:|---:|
 | empty | 1 | 1 | 1 | 1 | 0 | 0.0000 |
 | PRIMASK | 7 | 7 | 7 | 7 | 6 | 0.3750 |
-| GetTick | 31 | 31 | 31 | 31 | 30 | 1.8750 |
+| GetTick | 30 | 30 | 30 | 30 | 29 | 1.8125 |
 | ContinuousMaker_Run | 40 | 40 | 40 | 40 | 39 | 2.4375 |
 | ContinuousMaker_Run+PRIMASK | 45 | 45 | 45 | 45 | 44 | 2.7500 |
 | GetContinuousTick | 53 | 53 | 53 | 53 | 52 | 3.2500 |
-| GetContinuousTickUs | 52 | 52 | 52 | 52 | 51 | 3.1875 |
-| GetContinuousTickMs | 117 | 117 | 117 | 117 | 116 | 7.2500 |
+| GetContinuousTickUs | 54 | 54 | 54 | 54 | 53 | 3.3125 |
+| GetContinuousTickMs | 109 | 109 | 109 | 109 | 108 | 6.7500 |
 | Start | 44 | 44 | 44 | 44 | 43 | 2.6875 |
-| Long_Start | 135 | 135 | 135 | 135 | 134 | 8.3750 |
+| Long_Start | 127 | 127 | 127 | 127 | 126 | 7.8750 |
 | ElapsedUs | 50 | 50 | 50 | 50 | 49 | 3.0625 |
-| Long_ElapsedMs | 192 | 192 | 192 | 192 | 191 | 11.9375 |
+| Long_ElapsedMs | 179 | 179 | 179 | 179 | 178 | 11.1250 |
 | Stop | 44 | 44 | 44 | 44 | 43 | 2.6875 |
 | IsTimeout | 63 | 63 | 63 | 63 | 62 | 3.8750 |
-| GetContinuousTick+wrap | 56 | 56 | 56 | 56 | 55 | 3.4375 |
+| GetContinuousTick+wrap | 55 | 55 | 55 | 55 | 54 | 3.3750 |
 | ContinuousMaker_Run+wrap | 46 | 46 | 46 | 46 | 45 | 2.8125 |
 | Hr_GetTick | 30 | 30 | 30 | 30 | 29 | 1.8125 |
 | Hr_ContinuousMaker_Run | 47 | 47 | 47 | 47 | 46 | 2.8750 |
 | Hr_GetContinuousTick | 49 | 49 | 49 | 49 | 48 | 3.0000 |
-| Hr_GetContinuousTickNs | 127 | 127 | 127 | 127 | 126 | 7.8750 |
+| Hr_GetContinuousTickNs | 165 | 165 | 165 | 165 | 164 | 10.2500 |
 | Hr_Start | 43 | 43 | 43 | 43 | 42 | 2.6250 |
-| Hr_ElapsedNs | 198 | 198 | 198 | 198 | 197 | 12.3125 |
+| Hr_ElapsedNs | 200 | 200 | 200 | 200 | 199 | 12.4375 |
 | Hr_GetContinuousTick+wrap | 50 | 50 | 50 | 50 | 49 | 3.0625 |
 | Hr_ContinuousMaker_Run+wrap | 52 | 52 | 52 | 52 | 51 | 3.1875 |
 
@@ -274,22 +275,22 @@ foreach ($level in 0, 2, 3) {
 | ContinuousMaker_Run | 21 | 21 | 21 | 21 | 20 | 1.2500 |
 | ContinuousMaker_Run+PRIMASK | 25 | 25 | 25 | 25 | 24 | 1.5000 |
 | GetContinuousTick | 25 | 25 | 25 | 25 | 24 | 1.5000 |
-| GetContinuousTickUs | 27 | 27 | 27 | 27 | 26 | 1.6250 |
-| GetContinuousTickMs | 97 | 97 | 97 | 97 | 96 | 6.0000 |
+| GetContinuousTickUs | 25 | 25 | 25 | 25 | 24 | 1.5000 |
+| GetContinuousTickMs | 93 | 93 | 93 | 93 | 92 | 5.7500 |
 | Start | 25 | 25 | 25 | 25 | 24 | 1.5000 |
-| Long_Start | 115 | 115 | 115 | 115 | 114 | 7.1250 |
-| ElapsedUs | 31 | 31 | 31 | 31 | 30 | 1.8750 |
-| Long_ElapsedMs | 170 | 170 | 170 | 170 | 169 | 10.5625 |
+| Long_Start | 109 | 109 | 109 | 109 | 108 | 6.7500 |
+| ElapsedUs | 30 | 30 | 30 | 30 | 29 | 1.8125 |
+| Long_ElapsedMs | 161 | 161 | 161 | 161 | 160 | 10.0000 |
 | Stop | 24 | 24 | 24 | 24 | 23 | 1.4375 |
-| IsTimeout | 38 | 38 | 38 | 38 | 37 | 2.3125 |
-| GetContinuousTick+wrap | 26 | 26 | 26 | 26 | 25 | 1.5625 |
-| ContinuousMaker_Run+wrap | 24 | 24 | 24 | 24 | 23 | 1.4375 |
+| IsTimeout | 37 | 37 | 37 | 37 | 36 | 2.2500 |
+| GetContinuousTick+wrap | 25 | 25 | 25 | 25 | 24 | 1.5000 |
+| ContinuousMaker_Run+wrap | 23 | 23 | 23 | 23 | 22 | 1.3750 |
 | Hr_GetTick | 19 | 19 | 19 | 19 | 18 | 1.1250 |
-| Hr_ContinuousMaker_Run | 25 | 25 | 25 | 25 | 24 | 1.5000 |
+| Hr_ContinuousMaker_Run | 24 | 24 | 24 | 24 | 23 | 1.4375 |
 | Hr_GetContinuousTick | 25 | 25 | 25 | 25 | 24 | 1.5000 |
-| Hr_GetContinuousTickNs | 110 | 110 | 110 | 110 | 109 | 6.8125 |
-| Hr_Start | 24 | 24 | 24 | 24 | 23 | 1.4375 |
-| Hr_ElapsedNs | 183 | 183 | 183 | 183 | 182 | 11.3750 |
+| Hr_GetContinuousTickNs | 150 | 150 | 150 | 150 | 149 | 9.3125 |
+| Hr_Start | 23 | 23 | 23 | 23 | 22 | 1.3750 |
+| Hr_ElapsedNs | 185 | 185 | 185 | 185 | 184 | 11.5000 |
 | Hr_GetContinuousTick+wrap | 26 | 26 | 26 | 26 | 25 | 1.5625 |
 | Hr_ContinuousMaker_Run+wrap | 27 | 27 | 27 | 27 | 26 | 1.6250 |
 
@@ -303,21 +304,21 @@ foreach ($level in 0, 2, 3) {
 | ContinuousMaker_Run | 36 | 36 | 36 | 36 | 35 | 2.1875 |
 | ContinuousMaker_Run+PRIMASK | 41 | 41 | 41 | 41 | 40 | 2.5000 |
 | GetContinuousTick | 39 | 39 | 39 | 39 | 38 | 2.3750 |
-| GetContinuousTickUs | 39 | 39 | 39 | 39 | 38 | 2.3750 |
-| GetContinuousTickMs | 104 | 104 | 104 | 104 | 103 | 6.4375 |
+| GetContinuousTickUs | 40 | 40 | 40 | 40 | 39 | 2.4375 |
+| GetContinuousTickMs | 97 | 97 | 97 | 97 | 96 | 6.0000 |
 | Start | 41 | 41 | 41 | 41 | 40 | 2.5000 |
-| Long_Start | 122 | 122 | 122 | 122 | 121 | 7.5625 |
+| Long_Start | 115 | 115 | 115 | 115 | 114 | 7.1250 |
 | ElapsedUs | 47 | 47 | 47 | 47 | 46 | 2.8750 |
-| Long_ElapsedMs | 178 | 178 | 178 | 178 | 177 | 11.0625 |
+| Long_ElapsedMs | 167 | 167 | 167 | 167 | 166 | 10.3750 |
 | Stop | 41 | 41 | 41 | 41 | 40 | 2.5000 |
 | IsTimeout | 60 | 60 | 60 | 60 | 59 | 3.6875 |
-| GetContinuousTick+wrap | 42 | 42 | 42 | 42 | 41 | 2.5625 |
+| GetContinuousTick+wrap | 41 | 41 | 41 | 41 | 40 | 2.5000 |
 | ContinuousMaker_Run+wrap | 39 | 39 | 39 | 39 | 38 | 2.3750 |
 | Hr_GetTick | 26 | 26 | 26 | 26 | 25 | 1.5625 |
 | Hr_ContinuousMaker_Run | 40 | 40 | 40 | 40 | 39 | 2.4375 |
 | Hr_GetContinuousTick | 39 | 39 | 39 | 39 | 38 | 2.3750 |
-| Hr_GetContinuousTickNs | 119 | 119 | 119 | 119 | 118 | 7.3750 |
+| Hr_GetContinuousTickNs | 160 | 160 | 160 | 160 | 159 | 9.9375 |
 | Hr_Start | 40 | 40 | 40 | 40 | 39 | 2.4375 |
-| Hr_ElapsedNs | 196 | 196 | 196 | 196 | 195 | 12.1875 |
+| Hr_ElapsedNs | 198 | 198 | 198 | 198 | 197 | 12.3125 |
 | Hr_GetContinuousTick+wrap | 40 | 40 | 40 | 40 | 39 | 2.4375 |
 | Hr_ContinuousMaker_Run+wrap | 43 | 43 | 43 | 43 | 42 | 2.6250 |

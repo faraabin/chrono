@@ -113,6 +113,7 @@
   To obtain the current tick from the tick generator:
   - User can call fChrono_GetTick(). This function returns the current tick value.
   - Additionally, user can use the following functions to measure the time length between two ticks:
+    - fChrono_TimeSpanTick() (also available before initialization)
     - fChrono_TimeSpanS()
     - fChrono_TimeSpanMs()
     - fChrono_TimeSpanUs()
@@ -183,33 +184,9 @@
 /* Includes ------------------------------------------------------------------*/
 #include "chrono.h"
 
-/* Private define ------------------------------------------------------------*/
-#define CONCAT_(x_, y_)         x_##y_
-#define CONCAT_VALUES_(x_, y_)  CONCAT_(x_, y_)
-
-#define uint8_t_MAX_VALUE   (0xFFU)
-#define uint16_t_MAX_VALUE  (0xFFFFU)
-#define uint32_t_MAX_VALUE  (0xFFFFFFFFU)
-#define uint64_t_MAX_VALUE  (0xFFFFFFFFFFFFFFFFU)
-
-#define CHRONO_TICK_TYPE_MAX_VALUE  CONCAT_VALUES_(tick_type, _MAX_VALUE)
-
-#if (CHRONO_TICK_TYPE_MAX_VALUE == CHRONO_TICK_TOP_VALUE)
-# define CHRONO_TICK_TYPE_MAX_VALUE_IS_EQUAL_TOP_VALUE
-#endif
-
 /* Private macro -------------------------------------------------------------*/
-/**
- * @brief Returns the time length between "a" and "b".
- * 
- * @note Chronologically, "a" must be a time tick after "b", but the value of "a" could be less than "b" i.e., when tick overflows.
- * 
- */
-#ifdef CHRONO_TICK_TYPE_MAX_VALUE_IS_EQUAL_TOP_VALUE
-# define ELAPSED_(a, b) (tick_t)(a - b)
-#else
-# define ELAPSED_(a, b) (((a) >= (b)) ? ((a) - (b)) : ((_chrono.TickTopValue) - ((b) - (a)) + 1))
-#endif
+/* Init rejects zero. Keep the constant divisor valid even in that error build. */
+#define TICKS_PER_UNIT_(ns_) ((ns_) / ((CHRONO_TICK_TO_NANOSECOND_COEF != 0U) ? CHRONO_TICK_TO_NANOSECOND_COEF : 1U))
 
 /**
  * @brief Define GET_TICK_() macro for internal use.
@@ -249,17 +226,9 @@
  */
 #define DELAY_TICK_(startTick_, delayTick_) \
   tick_t currentTick = GET_TICK_(); \
-  while(ELAPSED_(currentTick, (startTick_)) < (delayTick_)) { \
+  while(fChrono_TimeSpanTick((startTick_), currentTick) < (delayTick_)) { \
     currentTick = GET_TICK_(); \
   }
-
-  /**
-   * @brief Define TIMESPAN_() macro for internal use.
-   * 
-   */
-#define TIMESPAN_S_(startTick_, endTick_)   ((timeS_t)(ELAPSED_((endTick_), (startTick_)) / _chrono.SecToTickCoef))
-#define TIMESPAN_MS_(startTick_, endTick_)  ((timeMs_t)(ELAPSED_((endTick_), (startTick_)) / _chrono.MsToTickCoef))
-#define TIMESPAN_US_(startTick_, endTick_)  ((timeUs_t)(ELAPSED_((endTick_), (startTick_)) / _chrono.UsToTickCoef))
 
 /**
  * @brief Define assert macros.
@@ -289,12 +258,6 @@ typedef struct {
 
 	uint32_t TickToNsCoef; // Multiplier that converts ticks to nanosecond.
 
-	uint32_t UsToTickCoef; // Multiplier that converts microseconds to ticks.
-
-	uint32_t MsToTickCoef; // Multiplier that converts milliseconds to ticks.
-
-	uint32_t SecToTickCoef; // Multiplier that converts seconds to ticks.
-
 	tick_t TickTopValue; // The tick top value. This private value is set by calling fChrono_Init().
 
 	tick_t TickInitValue; // The tick init value. This private value is tick value when calling fChrono_Init().
@@ -316,24 +279,23 @@ typedef struct {
 }sChronoInternal;
 
 /* Private variables ---------------------------------------------------------*/
+static const uint32_t TicksPerUs = TICKS_PER_UNIT_(1000U);
+static const uint32_t TicksPerMs = TICKS_PER_UNIT_(1000000U);
+static const uint32_t TicksPerSec = TICKS_PER_UNIT_(1000000000U);
+
 static sChronoInternal _chrono = {
-	
-	.Init = FALSE,
-	.InitUs = FALSE,
-	.InitMs = FALSE,
-	.InitSec = FALSE,
-	.TickToNsCoef = 1U,
-	.UsToTickCoef = 1U,
-	.MsToTickCoef = 1U,
-	.SecToTickCoef = 1U,
-#if (CHRONO_TICK_TYPE == TICK_TYPE_VARIABLE)
-	.pTickValue = NULL,
-#elif (CHRONO_TICK_TYPE == TICK_TYPE_FUNCTION)
-	.GetTickValue = NULL
-#endif
+  FALSE, FALSE, FALSE, FALSE,  /* Init, InitUs, InitMs, InitSec */
+  1U,                          /* TickToNsCoef */
+  0U, 0U, 0U, 0U,              /* TOP, initial tick, wrap count, last tick */
+  NULL                         /* Tick source */
 };
 
 /* Private function prototypes -----------------------------------------------*/
+CHRONO_STATIC_INLINE timeS_t fTicksToS(tick_t ticks);
+CHRONO_STATIC_INLINE timeMs_t fTicksToMs(tick_t ticks);
+CHRONO_STATIC_INLINE timeUs_t fTicksToUs(tick_t ticks);
+CHRONO_STATIC_INLINE uint64_t fGetContinuousTime(uint32_t factor);
+
 /* Variables -----------------------------------------------------------------*/
 
 /*
@@ -351,7 +313,7 @@ static sChronoInternal _chrono = {
 /**
  * @brief Initializes chrono module in VARIABLE mode based on specified parameters.
  * 
- * @attention This function must be called before using any other function in this library.
+ * @attention Initialize Chrono before using its other functions, except fChrono_TimeSpanTick().
  * 
  * @note This function is only available when CHRONO_TICK_TYPE is TICK_TYPE_VARIABLE.
  *
@@ -388,14 +350,10 @@ chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
   _chrono.TickToNsCoef = CHRONO_TICK_TO_NANOSECOND_COEF;
   _chrono.pTickValue = tickValue;
 
-  _chrono.UsToTickCoef = (1000U / CHRONO_TICK_TO_NANOSECOND_COEF);
-  _chrono.MsToTickCoef = (1000000U / CHRONO_TICK_TO_NANOSECOND_COEF);
-  _chrono.SecToTickCoef = (1000000000U / CHRONO_TICK_TO_NANOSECOND_COEF);
-	
   _chrono.Init = TRUE;
-  _chrono.InitUs = (_chrono.UsToTickCoef != 0U);
-  _chrono.InitMs = (_chrono.MsToTickCoef != 0U);
-  _chrono.InitSec = (_chrono.SecToTickCoef != 0U);
+  _chrono.InitUs = (TicksPerUs != 0U);
+  _chrono.InitMs = (TicksPerMs != 0U);
+  _chrono.InitSec = (TicksPerSec != 0U);
 
   _chrono.ContinuousTickUpperU32 = 0;
   /* Seed overflow detection with the same normalized sample used for the initial tick. */
@@ -409,7 +367,7 @@ chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
 /**
  * @brief Initializes chrono module in FUNCTION mode based on specified parameters.
  * 
- * @attention This function must be called before using any other function in this library.
+ * @attention Initialize Chrono before using its other functions, except fChrono_TimeSpanTick().
  * 
  * @note This function is only available when CHRONO_TICK_TYPE is TICK_TYPE_FUNCTION.
  *
@@ -443,14 +401,10 @@ chrono_res_t fChrono_Init(fpTick_t fGetTickValue) {
   _chrono.TickToNsCoef = CHRONO_TICK_TO_NANOSECOND_COEF;
   _chrono.GetTickValue = fGetTickValue;
 
-  _chrono.UsToTickCoef = (1000U / CHRONO_TICK_TO_NANOSECOND_COEF);
-  _chrono.MsToTickCoef = (1000000U / CHRONO_TICK_TO_NANOSECOND_COEF);
-  _chrono.SecToTickCoef = (1000000000U / CHRONO_TICK_TO_NANOSECOND_COEF);
-
   _chrono.Init = TRUE;
-  _chrono.InitUs = (_chrono.UsToTickCoef != 0U);
-  _chrono.InitMs = (_chrono.MsToTickCoef != 0U);
-  _chrono.InitSec = (_chrono.SecToTickCoef != 0U);
+  _chrono.InitUs = (TicksPerUs != 0U);
+  _chrono.InitMs = (TicksPerMs != 0U);
+  _chrono.InitSec = (TicksPerSec != 0U);
 
   _chrono.ContinuousTickUpperU32 = 0;
   /* Seed overflow detection with the same normalized sample used for the initial tick. */
@@ -561,19 +515,25 @@ chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue) {
   }
 
   /* Number of distinct raw-tick values in one full overflow cycle (e.g. 2^32 for a 32-bit tick that tops at 0xFFFFFFFF). */
-  uint64_t periodTicks = (uint64_t)_chrono.TickTopValue + 1ULL;
+  uint64_t periodTicks = (uint64_t)_chrono.TickTopValue + 1U;
 
   /* Requested time converted to an absolute (continuous) tick count, rounded to the nearest tick. */
-  uint64_t totalTicks = (uint64_t)((timeS * (double)_chrono.SecToTickCoef) + 0.5);
+  double roundedTicks = (timeS * (double)TicksPerSec) + 0.5;
+  /* 2^64 is exactly representable. Reject NaN and overflow before the cast. */
+  if (!(roundedTicks < 18446744073709551616.0)) {
+    return CHRONO_ERROR_TIME_OUT_OF_RANGE;
+  }
+  uint64_t totalTicks = (uint64_t)roundedTicks;
 
-  uint64_t upperWord64 = totalTicks / periodTicks;
+  /* A zero period represents 2^64 ticks. Every valid total fits in one period. */
+  uint64_t upperWord64 = (periodTicks == 0U) ? 0U : totalTicks / periodTicks;
 
-  if (upperWord64 > (uint64_t)uint32_t_MAX_VALUE) {
+  if (upperWord64 > (uint64_t)((uint32_t)-1)) {
     return CHRONO_ERROR_TIME_OUT_OF_RANGE; /* Requested time is larger than this module can represent. */
   }
 
   uint32_t upperWord = (uint32_t)upperWord64;
-  tick_t   rawTick   = (tick_t)(totalTicks % periodTicks);
+  tick_t   rawTick   = (tick_t)((periodTicks == 0U) ? totalTicks : totalTicks % periodTicks);
 
   /* GET_TICK_() always behaves as an up-counter (it inverts down-counting hardware internally), so convert
      rawTick back to whatever raw value the actual tick generator needs to hold. */
@@ -602,7 +562,7 @@ chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue) {
  *         In TICK_TYPE_VARIABLE mode, tick is returned by dereferencing the address of tick value as tick_t.
  *         In TICK_TYPE_FUNCTION mode, tick is returned by calling a user defined function that generates tick value.
  *
- * @retval tick: Current tick (raw)
+ * @retval tick: Normalized tick (increases even for a down-counter)
  */
 tick_t fChrono_GetTick(void) {
 
@@ -646,9 +606,7 @@ uint64_t fChrono_GetContinuousTick(void) {
  */
 uint64_t fChrono_GetContinuousTickUs(void) {
 
-  ASSERT_RETURN_(_chrono.UsToTickCoef != 0, 0);  /* MISRA 2012 Rule 15.5 deviation */
-  
-  return fChrono_GetContinuousTick() / _chrono.UsToTickCoef;
+  return fGetContinuousTime(TicksPerUs);
 }
 
 /**
@@ -661,9 +619,7 @@ uint64_t fChrono_GetContinuousTickUs(void) {
  */
 uint64_t fChrono_GetContinuousTickMs(void) {
 
-  ASSERT_RETURN_(_chrono.MsToTickCoef != 0, 0);  /* MISRA 2012 Rule 15.5 deviation */
-  
- return fChrono_GetContinuousTick() / _chrono.MsToTickCoef;
+  return fGetContinuousTime(TicksPerMs);
 }
 
 /**
@@ -676,9 +632,7 @@ uint64_t fChrono_GetContinuousTickMs(void) {
  */
 uint64_t fChrono_GetContinuousTickS(void) {
 
-  ASSERT_RETURN_(_chrono.SecToTickCoef != 0, 0);  /* MISRA 2012 Rule 15.5 deviation */
-  
-  return fChrono_GetContinuousTick() / _chrono.SecToTickCoef;
+  return fGetContinuousTime(TicksPerSec);
 }
 
 /**
@@ -785,7 +739,7 @@ timeS_t fChrono_GetMaxMeasurableTimeS(void) {
   
   ASSERT_RETURN_(_chrono.InitSec, (timeS_t)0); /* MISRA 2012 Rule 15.5 deviation */
   
-  return (timeS_t)(_chrono.TickTopValue / _chrono.SecToTickCoef);
+  return fTicksToS(_chrono.TickTopValue);
 }
 
 /**
@@ -797,7 +751,7 @@ timeMs_t fChrono_GetMaxMeasurableTimeMs(void) {
   
   ASSERT_RETURN_(_chrono.InitMs, (timeMs_t)0); /* MISRA 2012 Rule 15.5 deviation */
   
-  return (timeMs_t)(_chrono.TickTopValue / _chrono.MsToTickCoef);
+  return fTicksToMs(_chrono.TickTopValue);
 }
 
 /**
@@ -809,7 +763,7 @@ timeUs_t fChrono_GetMaxMeasurableTimeUs(void) {
   
   ASSERT_RETURN_(_chrono.InitUs, (timeUs_t)0); /* MISRA 2012 Rule 15.5 deviation */
   
-  return (timeUs_t)(_chrono.TickTopValue / _chrono.UsToTickCoef);
+  return fTicksToUs(_chrono.TickTopValue);
 }
 
 /**
@@ -823,7 +777,7 @@ timeS_t fChrono_TimeSpanS(tick_t startTick, tick_t endTick) {
   
   ASSERT_RETURN_(_chrono.InitSec, (timeS_t)0); /* MISRA 2012 Rule 15.5 deviation */
   
-  return TIMESPAN_S_(startTick, endTick);
+  return fTicksToS(fChrono_TimeSpanTick(startTick, endTick));
 }
 
 /**
@@ -837,7 +791,7 @@ timeMs_t fChrono_TimeSpanMs(tick_t startTick, tick_t endTick) {
   
   ASSERT_RETURN_(_chrono.InitMs, (timeMs_t)0); /* MISRA 2012 Rule 15.5 deviation */
   
-  return TIMESPAN_MS_(startTick, endTick);
+  return fTicksToMs(fChrono_TimeSpanTick(startTick, endTick));
 }
 
 /**
@@ -851,21 +805,7 @@ timeUs_t fChrono_TimeSpanUs(tick_t startTick, tick_t endTick) {
   
   ASSERT_RETURN_(_chrono.InitUs, (timeUs_t)0); /* MISRA 2012 Rule 15.5 deviation */
   
-  return TIMESPAN_US_(startTick, endTick);
-}
-
-/**
- * @brief Returns the time length in ticks between two time ticks.
- * 
- * @param startTick Start tick
- * @param endTick End tick
- * @retval timeSpan: Time length between two time stamps (ticks)
- */
-tick_t fChrono_TimeSpanTick(tick_t startTick, tick_t endTick) {
-  
-  ASSERT_RETURN_(_chrono.Init, (tick_t)0); /* MISRA 2012 Rule 15.5 deviation */
-  
-  return (tick_t)(ELAPSED_(endTick, startTick));
+  return fTicksToUs(fChrono_TimeSpanTick(startTick, endTick));
 }
 
 /**
@@ -886,7 +826,7 @@ void fChrono_DelayS(timeS_t delayS) {
   ASSERT_(_chrono.InitSec); /* MISRA 2012 Rule 15.5 deviation */
   
   tick_t startTick = GET_TICK_();
-  tick_t delayTick = delayS * _chrono.SecToTickCoef;
+  tick_t delayTick = delayS * TicksPerSec;
   
   DELAY_TICK_(startTick, delayTick);
 }
@@ -909,7 +849,7 @@ void fChrono_DelayMs(timeMs_t delayMs) {
   ASSERT_(_chrono.InitMs); /* MISRA 2012 Rule 15.5 deviation */
   
   tick_t startTick = GET_TICK_();
-  tick_t delayTick = delayMs * _chrono.MsToTickCoef;
+  tick_t delayTick = delayMs * TicksPerMs;
   
   DELAY_TICK_(startTick, delayTick);
 }
@@ -932,7 +872,7 @@ void fChrono_DelayUs(timeUs_t delayUs) {
   ASSERT_(_chrono.InitUs); /* MISRA 2012 Rule 15.5 deviation */
   
   tick_t startTick = GET_TICK_();
-  tick_t delayTick = delayUs * _chrono.UsToTickCoef;
+  tick_t delayTick = delayUs * TicksPerUs;
   
   DELAY_TICK_(startTick, delayTick);
 }
@@ -997,12 +937,8 @@ timeS_t fChrono_ElapsedS(sChrono const * const me) {
   ASSERT_RETURN_(_chrono.InitSec, (timeS_t)0);  /* MISRA 2012 Rule 15.5 deviation */
   ASSERT_NOT_NULL_RETURN_(me, (timeS_t)0);      /* MISRA 2012 Rule 15.5 deviation */
 
-  if(!me->_run) {
-    return TIMESPAN_S_(me->_startTick, me->_stopTick); /* MISRA 2012 Rule 15.5 deviation */
-  }
-  
-  tick_t currentTick = GET_TICK_();
-  return (timeS_t)(ELAPSED_(currentTick, me->_startTick) / _chrono.SecToTickCoef);
+  tick_t endTick = me->_run ? GET_TICK_() : me->_stopTick;
+  return fTicksToS(fChrono_TimeSpanTick(me->_startTick, endTick));
 }
 
 /**
@@ -1018,12 +954,8 @@ timeMs_t fChrono_ElapsedMs(sChrono const * const me) {
   ASSERT_RETURN_(_chrono.InitMs, (timeMs_t)0);  /* MISRA 2012 Rule 15.5 deviation */
   ASSERT_NOT_NULL_RETURN_(me, (timeMs_t)0);     /* MISRA 2012 Rule 15.5 deviation */
   
-  if(!me->_run) {
-    return TIMESPAN_MS_(me->_startTick, me->_stopTick); /* MISRA 2012 Rule 15.5 deviation */
-  }
-  
-  tick_t currentTick = GET_TICK_();
-  return (timeMs_t)(ELAPSED_(currentTick, me->_startTick) / _chrono.MsToTickCoef);
+  tick_t endTick = me->_run ? GET_TICK_() : me->_stopTick;
+  return fTicksToMs(fChrono_TimeSpanTick(me->_startTick, endTick));
 }
 
 /**
@@ -1039,12 +971,8 @@ timeUs_t fChrono_ElapsedUs(sChrono const * const me) {
   ASSERT_RETURN_(_chrono.InitUs, (timeUs_t)0);  /* MISRA 2012 Rule 15.5 deviation */
   ASSERT_NOT_NULL_RETURN_(me, (timeUs_t)0);     /* MISRA 2012 Rule 15.5 deviation */
 
-  if(!me->_run) {
-    return TIMESPAN_US_(me->_startTick, me->_stopTick); /* MISRA 2012 Rule 15.5 deviation */
-  }
-  
-  tick_t currentTick = GET_TICK_();
-  return (timeUs_t)(ELAPSED_(currentTick, me->_startTick) / _chrono.UsToTickCoef);
+  tick_t endTick = me->_run ? GET_TICK_() : me->_stopTick;
+  return fTicksToUs(fChrono_TimeSpanTick(me->_startTick, endTick));
 }
 
 /**
@@ -1072,13 +1000,13 @@ timeS_t fChrono_LeftS(sChrono * const me) {
   }
   
   tick_t currentTick = GET_TICK_();
-  tick_t elapsedTick = ELAPSED_(currentTick, me->_startTick);
-  timeS_t elapsed = (timeS_t)(elapsedTick / _chrono.SecToTickCoef);
+  tick_t elapsedTick = fChrono_TimeSpanTick(me->_startTick, currentTick);
+  timeS_t elapsed = fTicksToS(elapsedTick);
   if(elapsedTick >= (me->_timeout)) {
     me->_isTimeout = TRUE;
     return (timeS_t)0;
   } else {
-    return ((me->_timeout / _chrono.SecToTickCoef) - elapsed);
+    return (fTicksToS(me->_timeout) - elapsed);
   }
 }
 
@@ -1107,13 +1035,13 @@ timeMs_t fChrono_LeftMs(sChrono * const me) {
   }
   
   tick_t currentTick = GET_TICK_();
-  tick_t elapsedTick = ELAPSED_(currentTick, me->_startTick);
-  timeMs_t elapsed = (timeMs_t)(elapsedTick / _chrono.MsToTickCoef);
+  tick_t elapsedTick = fChrono_TimeSpanTick(me->_startTick, currentTick);
+  timeMs_t elapsed = fTicksToMs(elapsedTick);
   if(elapsedTick >= (me->_timeout)) {
     me->_isTimeout = TRUE;
     return (timeMs_t)0;
   } else {
-    return ((me->_timeout / _chrono.MsToTickCoef) - elapsed);
+    return (fTicksToMs(me->_timeout) - elapsed);
   }
 }
 
@@ -1142,13 +1070,13 @@ timeUs_t fChrono_LeftUs(sChrono * const me) {
   }
   
   tick_t currentTick = GET_TICK_();
-  tick_t elapsedTick = ELAPSED_(currentTick, me->_startTick);
-  timeUs_t elapsed = (timeUs_t)(elapsedTick / _chrono.UsToTickCoef);
+  tick_t elapsedTick = fChrono_TimeSpanTick(me->_startTick, currentTick);
+  timeUs_t elapsed = fTicksToUs(elapsedTick);
   if(elapsedTick >= (me->_timeout)) {
     me->_isTimeout = TRUE;
     return (timeUs_t)0;
   } else {
-    return ((me->_timeout / _chrono.UsToTickCoef) - elapsed);
+    return (fTicksToUs(me->_timeout) - elapsed);
   }
 }
 
@@ -1169,7 +1097,7 @@ void fChrono_StartTimeoutS(sChrono * const me, timeS_t timeout) {
   ASSERT_(_chrono.InitSec); /* MISRA 2012 Rule 15.5 deviation */
   ASSERT_NOT_NULL_(me);     /* MISRA 2012 Rule 15.5 deviation */
   
-  me->_timeout = (tick_t)((tick_t)timeout * _chrono.SecToTickCoef);
+  me->_timeout = (tick_t)((tick_t)timeout * TicksPerSec);
   me->_isTimeout = FALSE;
   
   START_(me);
@@ -1192,7 +1120,7 @@ void fChrono_StartTimeoutMs(sChrono * const me, timeMs_t timeout) {
   ASSERT_(_chrono.InitMs);  /* MISRA 2012 Rule 15.5 deviation */
   ASSERT_NOT_NULL_(me);     /* MISRA 2012 Rule 15.5 deviation */
   
-  me->_timeout = (tick_t)((tick_t)timeout * _chrono.MsToTickCoef);
+  me->_timeout = (tick_t)((tick_t)timeout * TicksPerMs);
   me->_isTimeout = FALSE;
   
   START_(me);
@@ -1215,7 +1143,7 @@ void fChrono_StartTimeoutUs(sChrono * const me, timeUs_t timeout) {
   ASSERT_(_chrono.InitUs);  /* MISRA 2012 Rule 15.5 deviation */
   ASSERT_NOT_NULL_(me);     /* MISRA 2012 Rule 15.5 deviation */
   
-  me->_timeout = (tick_t)((tick_t)timeout * _chrono.UsToTickCoef);
+  me->_timeout = (tick_t)((tick_t)timeout * TicksPerUs);
   me->_isTimeout = FALSE;
   
   START_(me);
@@ -1245,7 +1173,7 @@ bool_t fChrono_IsTimeout(sChrono * const me) {
   }
   
   tick_t currentTick = GET_TICK_();
-  if(ELAPSED_(currentTick, startTick) >= me->_timeout) {
+  if(fChrono_TimeSpanTick(startTick, currentTick) >= me->_timeout) {
     me->_isTimeout = TRUE;
   } else {
     return FALSE;
@@ -1281,7 +1209,7 @@ timeS_t fChrono_IntervalS(sChrono * const me) {
   tick_t startTick = me->_startTick;
   me->_startTick = currentTick;
   
-  return (timeS_t)(ELAPSED_(currentTick, startTick) / _chrono.SecToTickCoef);
+  return fTicksToS(fChrono_TimeSpanTick(startTick, currentTick));
 }
 
 /**
@@ -1311,7 +1239,7 @@ timeMs_t fChrono_IntervalMs(sChrono * const me) {
   tick_t startTick = me->_startTick;
   me->_startTick = currentTick;
   
-  return (timeMs_t)(ELAPSED_(currentTick, startTick) / _chrono.MsToTickCoef);
+  return fTicksToMs(fChrono_TimeSpanTick(startTick, currentTick));
 }
 
 /**
@@ -1341,7 +1269,7 @@ timeUs_t fChrono_IntervalUs(sChrono * const me) {
   tick_t startTick = me->_startTick;
   me->_startTick = currentTick;
   
-  return (timeUs_t)(ELAPSED_(currentTick, startTick) / _chrono.UsToTickCoef);
+  return fTicksToUs(fChrono_TimeSpanTick(startTick, currentTick));
 }
 
 /** @} */ //End of OBJECTIVE_API
@@ -1351,5 +1279,25 @@ timeUs_t fChrono_IntervalUs(sChrono * const me) {
 ║                            ##### Private Functions #####                         ║
 ╚══════════════════════════════════════════════════════════════════════════════════╝
 */
+
+/** @brief Convert ticks to whole seconds, or zero if unavailable. */
+CHRONO_STATIC_INLINE timeS_t fTicksToS(tick_t ticks) {
+  return (TicksPerSec != 0U) ? (timeS_t)(ticks / TicksPerSec) : (timeS_t)0;
+}
+
+/** @brief Convert ticks to whole milliseconds, or zero if unavailable. */
+CHRONO_STATIC_INLINE timeMs_t fTicksToMs(tick_t ticks) {
+  return (TicksPerMs != 0U) ? (timeMs_t)(ticks / TicksPerMs) : (timeMs_t)0;
+}
+
+/** @brief Convert ticks to whole microseconds, or zero if unavailable. */
+CHRONO_STATIC_INLINE timeUs_t fTicksToUs(tick_t ticks) {
+  return (TicksPerUs != 0U) ? (timeUs_t)(ticks / TicksPerUs) : (timeUs_t)0;
+}
+
+/** @brief Read continuous time in the requested unit, or zero if unavailable. */
+CHRONO_STATIC_INLINE uint64_t fGetContinuousTime(uint32_t factor) {
+  return (factor != 0U) ? fChrono_GetContinuousTick() / factor : 0U;
+}
 
 /************************ Copyright (c) 2024 FaraabinCo *****END OF FILE****/

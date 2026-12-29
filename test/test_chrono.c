@@ -1605,15 +1605,35 @@ TEST(GetTimeSpan, Chrono_ChronoInitializedCallGetMaxMeasurableTimeS_ReturnsMaxMe
 
 }
 
+TEST(GetTimeSpan, Chrono_TimeSpanTickWithoutInit_HandlesWrapAndBoundaries) {
+
+  const tick_t top = CHRONO_TICK_TOP_VALUE;
+  fChrono_DeInit_();
+
+  TEST_ASSERT_EQUAL_HEX64(0U, fChrono_TimeSpanTick(top, top));
+  TEST_ASSERT_EQUAL_HEX64(top, fChrono_TimeSpanTick(0U, top));
+  TEST_ASSERT_EQUAL_HEX64(1U, fChrono_TimeSpanTick(top, 0U));
+  TEST_ASSERT_EQUAL_HEX64(top, fChrono_TimeSpanTick(1U, 0U));
+  if (top >= 3U) {
+    TEST_ASSERT_EQUAL_HEX64(3U, fChrono_TimeSpanTick((tick_t)(top - 1U), 1U));
+  }
+}
+
 /**
  * @brief 
  * 
  */
-TEST(GetTimeSpan, Chrono_ChronoNotInitializedCallTimeSpanTick_ReturnsZero) {
+TEST(GetTimeSpan, Chrono_TimeSpanTick_EvaluatesArgumentsOnce) {
 
   fChrono_DeInit_();
 
-  TEST_ASSERT_EQUAL_HEX(0, fChrono_TimeSpanTick(0, CHRONO_TICK_TOP_VALUE));
+  tick_t start = 0U;
+  tick_t end = 1U;
+  const tick_t elapsed = fChrono_TimeSpanTick(start++, end--);
+
+  TEST_ASSERT_EQUAL_HEX64(1U, elapsed);
+  TEST_ASSERT_EQUAL_HEX64(1U, start);
+  TEST_ASSERT_EQUAL_HEX64(0U, end);
 
 }
 
@@ -1764,7 +1784,8 @@ static TEST_GROUP_RUNNER(GetTimeSpan) {
   RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoInitializedCallGetMaxMeasurableTimeMs_ReturnsMaxMeasurableTimeMs);
   RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoNotInitializedCallGetMaxMeasurableTimeS_ReturnsZero);
   RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoInitializedCallGetMaxMeasurableTimeS_ReturnsMaxMeasurableTimeS);
-  RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoNotInitializedCallTimeSpanTick_ReturnsZero);
+  RUN_TEST_CASE(GetTimeSpan, Chrono_TimeSpanTickWithoutInit_HandlesWrapAndBoundaries);
+  RUN_TEST_CASE(GetTimeSpan, Chrono_TimeSpanTick_EvaluatesArgumentsOnce);
   RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoInitializedCallTimeSpanTick_ReturnsTimeSpanInTicks);
   RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoNotInitializedCallTimeSpanUs_ReturnsZero);
   RUN_TEST_CASE(GetTimeSpan, Chrono_ChronoInitializedCallTimeSpanUs_ReturnsTimeSpanInUs);

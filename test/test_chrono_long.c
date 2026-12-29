@@ -88,6 +88,16 @@ TEST(ChronoLong, PendingWrapAndRecordedWrapAgree) {
   TEST_ASSERT_EQUAL_UINT64(expected / 1000U, fChronoLong_ElapsedS(&Timer));
 }
 
+TEST(ChronoLong, MillisecondWrapIncludesZero) {
+  fChronoLong_StartTimeoutMs(&Timer, 2U);
+  Timer._startTimeMs = UINT64_MAX;
+  TEST_ASSERT_EQUAL_UINT64(1U, fChronoLong_ElapsedMs(&Timer));
+  TEST_ASSERT_EQUAL_UINT64(1U, fChronoLong_LeftMs(&Timer));
+  TEST_ASSERT_FALSE(fChronoLong_IsTimeout(&Timer));
+  fAdvance(TICKS_PER_MS_);
+  TEST_ASSERT_TRUE(fChronoLong_IsTimeout(&Timer));
+}
+
 TEST(ChronoLong, TimeoutMsExpiresAtDeadline) {
   fChronoLong_StartTimeoutMs(&Timer, 1500U);
   fAdvance(1500ULL * TICKS_PER_MS_ - 1U);
@@ -151,6 +161,7 @@ TEST(ChronoLong, IndependentTimersAcross32BitMilliseconds) {
 TEST_GROUP_RUNNER(ChronoLong) {
   RUN_TEST_CASE(ChronoLong, StoppedAndRestartedTimer);
   RUN_TEST_CASE(ChronoLong, PendingWrapAndRecordedWrapAgree);
+  RUN_TEST_CASE(ChronoLong, MillisecondWrapIncludesZero);
   RUN_TEST_CASE(ChronoLong, TimeoutMsExpiresAtDeadline);
   RUN_TEST_CASE(ChronoLong, ZeroWholeSecondsLeftDoesNotExpireEarly);
   RUN_TEST_CASE(ChronoLong, ZeroTimeoutAndLatePoll);

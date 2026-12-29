@@ -53,8 +53,15 @@ static void prepare(uint32_t prescaler) {
   TIM2->CR1 = 0;
   TIM2->PSC = prescaler;
   TIM2->ARR = UINT32_MAX;
+  /* Wait for the update to reset CNT before writing the starting sample. */
+  TIM2->SR = 0;
   TIM2->EGR = TIM_EGR_UG;
+  while ((TIM2->SR & TIM_SR_UIF) == 0U) {}
+  TIM2->SR = 0;
   TIM2->CNT = 100;
+  if (TIM2->CNT != 100U) {
+    ++results.failures;
+  }
 }
 
 static void wrap(void) {

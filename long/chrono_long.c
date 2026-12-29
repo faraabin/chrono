@@ -22,18 +22,8 @@
 
 #include "chrono_long_config.h"
 
-#include <limits.h>
-
 /* Private define ------------------------------------------------------------*/
 /* Private macro -------------------------------------------------------------*/
-/**
- * @brief Returns the time length between "a" and "b".
- * 
- * @note Chronologically, "a" must be a time tick after "b", but the value of "a" could be less than "b" (e.g., when tick overflows).
- * 
- */
-#define ELAPSED_(a, b)  (((a) >= (b)) ? ((a) - (b)) : (ULLONG_MAX - ((b) - (a))))
-
 /**
  * @brief Checks whether the chrono object is in the run state or not.
  * 
@@ -107,7 +97,7 @@ uint64_t fChronoLong_ElapsedS(sChronoLong const * const me) {
   uint64_t millis = millis_();
   CHRONO_LONG_CRITICAL_SECTION_EXIT_;
 
-  return (ELAPSED_(millis, startTime) / 1000U);
+  return ((millis - startTime) / 1000U);
 }
 
 /**
@@ -128,7 +118,7 @@ uint64_t fChronoLong_ElapsedMs(sChronoLong const * const me) {
   uint64_t millis = millis_();
   CHRONO_LONG_CRITICAL_SECTION_EXIT_;
   
-  return ELAPSED_(millis, startTime);
+  return (millis - startTime);
 }
 
 /**
@@ -160,7 +150,7 @@ uint64_t fChronoLong_LeftS(sChronoLong * const me) {
   CHRONO_LONG_CRITICAL_SECTION_EXIT_;
     
   /* Test the deadline before truncating the remaining duration to seconds. */
-  uint64_t elapsedMs = ELAPSED_(millis, startTimeMs);
+  uint64_t elapsedMs = (millis - startTimeMs);
   if(elapsedMs >= me->_timeoutMs) {
     me->_isTimeout = TRUE;
     return 0;
@@ -194,7 +184,7 @@ uint64_t fChronoLong_LeftMs(sChronoLong * const me) {
   uint64_t millis = millis_();
   CHRONO_LONG_CRITICAL_SECTION_EXIT_;
     
-  uint64_t elapsed = ELAPSED_(millis, startTime);
+  uint64_t elapsed = (millis - startTime);
   if(elapsed >= (me->_timeoutMs)) {
     me->_isTimeout = TRUE;
     return (timeMs_t)0;
@@ -215,8 +205,8 @@ uint64_t fChronoLong_LeftMs(sChronoLong * const me) {
 void fChronoLong_StartTimeoutS(sChronoLong * const me, uint64_t timeoutS) {
   
   /* Keep the conversion in 64 bits and saturate unrepresentable durations. */
-  me->_timeoutMs = (timeoutS > (UINT64_MAX / (uint64_t)1000U))
-    ? UINT64_MAX
+  me->_timeoutMs = (timeoutS > (((uint64_t)-1) / (uint64_t)1000U))
+    ? (uint64_t)-1
     : (timeoutS * (uint64_t)1000U);
   me->_isTimeout = FALSE;
   
@@ -259,7 +249,7 @@ bool_t fChronoLong_IsTimeout(sChronoLong * const me) {
   uint64_t millis = millis_();
   CHRONO_LONG_CRITICAL_SECTION_EXIT_;
 
-  if(ELAPSED_(millis, startTime) >= me->_timeoutMs) {
+  if((millis - startTime) >= me->_timeoutMs) {
     me->_isTimeout = TRUE;
   } else {
     return FALSE;

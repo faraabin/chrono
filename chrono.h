@@ -37,6 +37,7 @@ extern "C" {
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "chrono_private.h"
 #include "chrono_config.h"
 
 /* Exported defines ----------------------------------------------------------*/
@@ -198,7 +199,7 @@ typedef struct {
 /**
  * @brief Initializes chrono module in based on specified parameters.
  * 
- * @attention This function MUST be called before using any other function in this library.
+ * @attention Initialize Chrono before using its other functions, except fChrono_TimeSpanTick().
  * 
  * @param tickValue If module is configured with TICK_TYPE_VARIABLE, pointer to the memory location that contains the tick value,
  *                  otherwise pointer to the function that returns tick value.
@@ -327,7 +328,7 @@ chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue);
 /**
  * @brief Get current tick.
  * 
- * @retval tick: Current tick (raw)
+ * @retval tick: Normalized tick (increases even for a down-counter)
  */
 tick_t fChrono_GetTick(void);
 
@@ -438,10 +439,25 @@ timeUs_t fChrono_GetMaxMeasurableTimeUs(void);
  *  @brief These functions return the time length between two time ticks.
  *  @{
  */
+/**
+ * @brief Return elapsed ticks without reading the counter or checking Init.
+ * @param startTick Earlier normalized tick, as returned by fChrono_GetTick().
+ * @param endTick Later normalized tick from the same counter configuration.
+ * @pre Both samples are in [0, CHRONO_TICK_TOP_VALUE] and less than one
+ *      counter period apart. The positive TOP must fit in unsigned tick_t.
+ * @note Equal samples return zero. This calculation is valid before
+ *       fChrono_Init() even when CHRONO_USE_FULL_ASSERT is enabled.
+ */
+CHRONO_STATIC_INLINE tick_t fChrono_TimeSpanTick(tick_t startTick, tick_t endTick) {
+
+  return (((tick_t)CHRONO_TICK_TOP_VALUE == (tick_t)-1) || (endTick >= startTick))
+      ? (tick_t)(endTick - startTick)
+      : (tick_t)((tick_t)CHRONO_TICK_TOP_VALUE - (startTick - endTick) + 1U);
+}
+
 timeS_t fChrono_TimeSpanS(tick_t startTick, tick_t endTick);
 timeMs_t fChrono_TimeSpanMs(tick_t startTick, tick_t endTick);
 timeUs_t fChrono_TimeSpanUs(tick_t startTick, tick_t endTick);
-tick_t fChrono_TimeSpanTick(tick_t startTick, tick_t endTick);
 
 /** @} */ //End of TIME_SPAN
 

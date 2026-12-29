@@ -156,14 +156,9 @@ typedef struct {
 
 /* Private variables ---------------------------------------------------------*/
 static sChronoHrInternal _chronoHr = {
-  
-  .Init = FALSE,
-  .TickToNsCoef = 1U,
-#if (CHRONO_HR_TICK_TYPE == TICK_TYPE_VARIABLE)
-  .pTickValue = NULL,
-#elif (CHRONO_HR_TICK_TYPE == TICK_TYPE_FUNCTION)
-  .fpGetTickValue = NULL
-#endif
+  FALSE, 1U, 0.0,             /* Init, TickToNsCoef, NsToTickCoef */
+  0U, 0U, 0U, 0U,             /* TOP, initial tick, wrap count, last tick */
+  NULL                        /* Tick source */
 };
 
 /* Private function prototypes -----------------------------------------------*/

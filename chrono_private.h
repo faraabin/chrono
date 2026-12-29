@@ -27,6 +27,15 @@
 extern "C" {
 #endif
 
+/* Keep internal linkage even on compilers without a force-inline extension. */
+#if defined(__CC_ARM) || defined(_MSC_VER)
+# define CHRONO_STATIC_INLINE static __forceinline
+#elif defined(__clang__) || defined(__GNUC__)
+# define CHRONO_STATIC_INLINE static inline __attribute__((always_inline))
+#else
+# define CHRONO_STATIC_INLINE static inline
+#endif
+
 /* Private defines -----------------------------------------------------------*/
 /** @defgroup PRIVATE_DEFINES
  * @note These defines are used internally.
