@@ -4,7 +4,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-typedef chrono_res_t (*convert_t)(uint64_t, eChronoRounding, tick_t *);
+typedef tick_t (*convert_t)(uint64_t);
 static const convert_t toTicks[] = {
   fChrono_NsToTicks, fChrono_UsToTicks, fChrono_MsToTicks, fChrono_SToTicks
 };
@@ -22,18 +22,10 @@ static void checkPair(tick_t t, tick_t d, tick_t sum, tick_t difference) {
 
 int main(void) {
   const uint64_t top = CHRONO_TICK_TOP_VALUE;
-  tick_t out = 1U;
-  for(unsigned u = 0; u < 4; ++u) {
-    if(!top || !CHRONO_TICK_TO_NANOSECOND_COEF) {
-      assert(toTicks[u](0, CHRONO_ROUND_UP, &out) ==
-          (!top ? CHRONO_ERROR_TICK_TOP_ZERO : CHRONO_ERROR_TICK_TO_NS_ZERO));
-    } else {
-      assert(toTicks[u](1, CHRONO_ROUND_UP, NULL) == CHRONO_ERROR_TICK_PTR_ERROR);
-      assert(toTicks[u](0, (eChronoRounding)3, &out) == CHRONO_ERROR_INVALID_ROUNDING);
-    }
-    assert(out == 1U);
-  }
   if(!top || !CHRONO_TICK_TO_NANOSECOND_COEF) {
+    for(unsigned u = 0; u < 4; ++u) {
+      assert(toTicks[u](1000U) == 0U);
+    }
     return 0;
   }
   tick_t a = 0, b = 1;
@@ -48,16 +40,13 @@ int main(void) {
     }
   }
   /* Vectors supplied by the independent Python integer and rational oracle. */
-  unsigned kind, unit, mode, valid;
+  unsigned kind, unit, valid;
   uint64_t x, y, sum, diff;
   double lower, upper;
   while(scanf("%u", &kind) == 1) {
     if(kind == 0) {
-      assert(scanf("%u %" SCNu64 " %u %u %" SCNu64, &unit, &x, &mode, &valid, &y) == 5);
-      out = 1U;
-      assert(toTicks[unit](x, (eChronoRounding)mode, &out) ==
-          (valid ? CHRONO_OK : CHRONO_ERROR_TIME_OUT_OF_RANGE));
-      assert(out == (valid ? y : 1U));
+      assert(scanf("%u %" SCNu64 " %u %" SCNu64, &unit, &x, &valid, &y) == 4);
+      assert(toTicks[unit](x) == (valid ? y : 0U));
     } else if(kind == 1) {
       assert(scanf("%u %" SCNu64 " %lf %lf", &unit, &x, &lower, &upper) == 4);
       const double value = fromTicks[unit]((tick_t)x);

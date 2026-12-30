@@ -16,7 +16,7 @@ MAX = 2**64 - 1
 PERIODS = (1, 10, 100, 125, 250, 400, 500, 1000, 2000, 10000, 333, 2**32 - 1)
 
 
-def vectors(width, top, ns):
+def vectors(width, top, ns, full=True):
     if not top or not ns:
         return
     rng = random.Random((top << 32) + ns)
@@ -34,10 +34,11 @@ def vectors(width, top, ns):
                 values.add((2*t + 1) * ns // (2*scale) + offset)
         values.update(rng.randrange(min(MAX, top * ns // scale + 2) + 1) for _ in range(32))
         for x in sorted(values):
-            if 0 <= x <= MAX:
-                q, r = divmod(x * scale, ns)
-                for mode, ticks in enumerate((q, q + bool(r), q + (2*r >= ns))):
-                    yield f"0 {unit} {x} {mode} {int(ticks <= top)} {min(ticks, MAX)}"
+            if 0 <= x <= MAX // scale:
+                ticks = x * scale // ns
+                valid = ticks <= top
+                if valid or full:
+                    yield f"0 {unit} {x} {int(valid)} {min(ticks, MAX)}"
         for x in (0, 1, 10, 15, top, 2**width - 1, rng.getrandbits(width)):
             exact = float(Fraction(x * ns, scale))
             tolerance = 2 * math.ulp(exact) if x else 0
@@ -47,14 +48,15 @@ def vectors(width, top, ns):
 
 def check(case, cc, opt):
     width, top, ns, mode = case
-    name, config = configuration("chrono", Case("VARIABLE", mode, f"{ns}U", width, top))
+    full = mode == "UP" or not ns or not top
+    name, config = configuration("chrono", Case("VARIABLE", mode, f"{ns}U", width, top, full))
     with tempfile.TemporaryDirectory() as work:
         path = Path(work)
         (path / name).write_text(config, encoding="utf-8")
         exe = path / "duration.exe"
         args = [cc, "-std=c11", "-O" + opt, "-I.", "-I", ROOT,
                 TEST / "host/test_duration.c", "-o", exe]
-        data = list(vectors(width, top, ns))
+        data = list(vectors(width, top, ns, full))
         try:
             subprocess.run(args, cwd=path, check=True, timeout=60)
             subprocess.run([exe], cwd=path, input="\n".join(data), text=True, check=True, timeout=30)

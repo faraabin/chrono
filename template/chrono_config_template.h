@@ -77,7 +77,9 @@ extern "C" {
 #define CHRONO_TICK_COUNTERMODE TICK_COUNTERMODE_UP
 
 /**
- * @brief Comment for disable assertion for increase performance
+ * @brief Enable runtime checks on conversion results. Integer inputs must
+ *        fit in uint64_t after scaling to nanoseconds in both modes.
+ *        With checks disabled, callers must also ensure valid inputs and range.
  * 
  */
 #define CHRONO_USE_FULL_ASSERT

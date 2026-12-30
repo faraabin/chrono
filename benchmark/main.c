@@ -32,8 +32,27 @@ static uint32_t readTimer(void) { return TIM2->CNT; }
 #endif
 
 #ifdef BENCH_DURATION
-enum { SAMPLES = 101, ROWS = 34 };
+enum { SAMPLES = 101, ROWS = 33
+#ifdef BENCH_DOUBLE
+    + 2
+#endif
+#ifdef CHRONO_USE_FULL_ASSERT
+    + 1
+#ifdef BENCH_DOUBLE
+    + 2
+#endif
+#endif
+};
 static volatile uint64_t durationUs = 17;
+#ifdef BENCH_DOUBLE
+static volatile double validUs = 17.25;
+#endif
+#ifdef CHRONO_USE_FULL_ASSERT
+static volatile uint64_t overflowDurationUs = 10000000000ULL;
+#ifdef BENCH_DOUBLE
+static volatile double negativeUs = -1.0, overflowUs = 1.0e12;
+#endif
+#endif
 static volatile tick_t x = 15, y = 25, sink;
 static volatile double realTime;
 #else
@@ -143,18 +162,18 @@ int main(void) {
     TIME(before = fChronoHr_GetContinuousTick());
     TIME(fChronoHr_ContinuousMaker_Run());
 #ifdef BENCH_DURATION
-    tick_t out = 0;
     const uint32_t ns = CHRONO_TICK_TO_NANOSECOND_COEF;
-    const tick_t expected = (17000U + ns - 1U) / ns;
+    const tick_t expected = 17000U / ns;
     TIME(sink = 17U);
     TIME(sink = (tick_t)durationUs);
-    TIME(sink = fChrono_UsToTicks(17U, CHRONO_ROUND_UP, &out) == CHRONO_OK ? out : 0U);
+    TIME(sink = fChrono_UsToTicks(17U));
     if (sink != expected) ++results.failures;
-    TIME(sink = fChrono_UsToTicks(durationUs, CHRONO_ROUND_UP, &out) == CHRONO_OK ? out : 0U);
+    TIME(sink = fChrono_UsToTicks(durationUs));
     if (sink != expected) ++results.failures;
-    /* Directly time the general algorithm for the same input and policy. */
-    TIME(sink = fChrono_ScaleTicks_(durationUs, 1000U, ns, CHRONO_ROUND_UP, &out) == CHRONO_OK ? out : 0U);
-    if (sink != expected) ++results.failures;
+#ifdef CHRONO_USE_FULL_ASSERT
+    TIME(sink = fChrono_UsToTicks(overflowDurationUs));
+    if (sink != 0U) ++results.failures;
+#endif
     TIME(sink = fChrono_AddTicks(x, y));
     if (sink != 40U) ++results.failures;
     TIME(sink = fChrono_SubtractTicks(x, y));
@@ -162,6 +181,18 @@ int main(void) {
     TIME(sink = fChrono_TimeSpanTick(y, x));
     TIME(realTime = fChrono_TicksToUs(x));
     TIME(realTime = (double)x * ns / 1000.0);
+#ifdef BENCH_DOUBLE
+    TIME(sink = fChrono_UsToTicksDouble(17.25));
+    if (sink != 17250U / ns) ++results.failures;
+    TIME(sink = fChrono_UsToTicksDouble(validUs));
+    if (sink != 17250U / ns) ++results.failures;
+#ifdef CHRONO_USE_FULL_ASSERT
+    TIME(sink = fChrono_UsToTicksDouble(negativeUs));
+    if (sink != 0U) ++results.failures;
+    TIME(sink = fChrono_UsToTicksDouble(overflowUs));
+    if (sink != 0U) ++results.failures;
+#endif
+#endif
 #endif
     if (row != ROWS || before != (1ULL << 32) + TIM2->CNT ||
         before != fChronoHr_GetContinuousTick()) {

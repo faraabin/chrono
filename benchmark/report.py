@@ -12,16 +12,28 @@ Hr_GetTick Hr_ContinuousMaker_Run Hr_GetContinuousTick Hr_GetContinuousTickNs
 Hr_Start Hr_ElapsedNs Hr_GetContinuousTick+wrap Hr_ContinuousMaker_Run+wrap""".split()
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--ram", action="store_true")
+parser.add_argument("--double", action="store_true")
 parser.add_argument("--duration", choices=("100", "333", "400", "1000"))
 parser.add_argument("--opt", choices=("0", "2", "3"), default="0")
+parser.add_argument("--unchecked", action="store_true", help="Run valid durations without full assertions")
 args = parser.parse_args()
+if args.unchecked and not args.duration:
+    parser.error("--unchecked requires --duration")
+if args.double and not args.duration:
+    parser.error("--double requires --duration")
 suffix = "" if args.opt == "0" else "_O" + args.opt
+suffix += ("_ram" if args.ram else "") + ("_double" if args.double else "")
 if args.duration:
-    suffix += "_duration_" + args.duration
-    labels.extend("Store Load64 UsFixed UsVariable UsGeneral Add Sub Span TicksToUs MultiplyDivide".split())
+    suffix += ("_unchecked" if args.unchecked else "") + "_duration_" + args.duration
+    labels.extend("Store Load64 UsFixed UsVariable UsOverflow Add Sub Span TicksToUs MultiplyDivide".split())
+    if args.double:
+        labels.extend("DoubleFixed DoubleVariable Negative Overflow".split())
+    if args.unchecked:
+        labels = [label for label in labels if label not in ("UsOverflow", "Negative", "Overflow")]
 for folder in ("build", "build_callback"):
     path = here / (folder + suffix)
-    if args.duration and folder == "build_callback" and not path.exists():
+    if (args.duration or args.ram) and folder == "build_callback" and not path.exists():
         continue
     graph = (path / "bench.htm").read_text()
     print(path.name)

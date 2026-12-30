@@ -63,14 +63,6 @@ typedef uint8_t chrono_res_t;
 #define CHRONO_ERROR_NOT_INIT           (4U)
 #define CHRONO_ERROR_TIME_NEGATIVE      (5U)
 #define CHRONO_ERROR_TIME_OUT_OF_RANGE  (6U)
-#define CHRONO_ERROR_INVALID_ROUNDING   (7U)
-
-/** @brief Rounding for unsigned durations, applied before checking TOP. */
-typedef enum {
-  CHRONO_ROUND_DOWN,    /*!< Discard any fraction of a tick. */
-  CHRONO_ROUND_UP,      /*!< Count a partial tick as a full tick. */
-  CHRONO_ROUND_NEAREST  /*!< Round exact half ticks up. */
-} eChronoRounding;
 
 /* Exported macro ------------------------------------------------------------*/
 /** @defgroup TIME_MACROS Time macros
@@ -526,127 +518,178 @@ CHRONO_STATIC_INLINE double fChrono_TicksToS(tick_t ticks) {
 }
 /** @} */
 
-/** @cond INTERNAL */
-/* Keep even unused branches well-defined in zero-period Init tests. */
-#define CHRONO_DIVISOR_(n_) (((n_) != 0U) ? (n_) : 1U)
-#define CHRONO_PERIOD_NS_ CHRONO_DIVISOR_(CHRONO_TICK_TO_NANOSECOND_COEF)
-#define CHRONO_TOP_ ((uint64_t)CHRONO_TICK_TOP_VALUE)
-#define CHRONO_HALVES_(unit_) CHRONO_DIVISOR_((2UL * (unit_)) / CHRONO_PERIOD_NS_)
-
-/* Remainder < divisor <= UINT32_MAX. Check the carry before adding it. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_RoundTicks_(uint64_t whole, uint64_t remainder,
-    uint32_t divisor, eChronoRounding rounding, tick_t *pTicks) {
-
-  const bool increment = ((rounding == CHRONO_ROUND_UP) && (remainder != 0U)) ||
-      ((rounding == CHRONO_ROUND_NEAREST) && (2U * remainder >= divisor));
-  if((whole > CHRONO_TOP_) || ((whole == CHRONO_TOP_) && increment)) {
-    return CHRONO_ERROR_TIME_OUT_OF_RANGE;
-  }
-  *pTicks = (tick_t)(whole + (uint64_t)increment);
-  return CHRONO_OK;
-}
-
-/* Split before scaling. The residual product is below 2^32 * 10^9. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_ScaleTicks_(uint64_t value, uint32_t scale,
-    uint32_t divisor, eChronoRounding rounding, tick_t *pTicks) {
-
-  const uint64_t whole = value / divisor;
-  if(whole > CHRONO_TOP_ / scale) {
-    return CHRONO_ERROR_TIME_OUT_OF_RANGE;
-  }
-  const uint64_t base = whole * scale;
-  const uint64_t residual = (value % divisor) * scale;
-  const uint64_t extra = residual / divisor;
-  if(extra > CHRONO_TOP_ - base) {
-    return CHRONO_ERROR_TIME_OUT_OF_RANGE;
-  }
-  return fChrono_RoundTicks_(base + extra, residual % divisor, divisor, rounding, pTicks);
-}
-
-/* An odd number of half ticks per unit gives a tie exactly for odd inputs.
- * Both UP and NEAREST then add one to the truncated residual. Compute
- * maxPairs at the call site so TOP / halves is constant even at O0. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_HalfTicks_(uint64_t value, uint32_t halves,
-    uint64_t maxPairs, eChronoRounding rounding, tick_t *pTicks) {
-
-  if((value >> 1U) > maxPairs) {
-    return CHRONO_ERROR_TIME_OUT_OF_RANGE;
-  }
-  const uint64_t base = (value >> 1U) * halves;
-  const uint32_t extra = ((value & 1U) == 0U) ? 0U :
-      ((halves >> 1U) + (uint32_t)(rounding != CHRONO_ROUND_DOWN));
-  if(extra > CHRONO_TOP_ - base) {
-    return CHRONO_ERROR_TIME_OUT_OF_RANGE;
-  }
-  *pTicks = (tick_t)(base + extra);
-  return CHRONO_OK;
-}
-
-/* ARMCC 5 needs the unit constant visible at the branch site even with
- * __forceinline. Only pass literal ns per unit and local parameters here. */
-#define CHRONO_TO_TICKS_(value_, unit_, rounding_, out_) do { \
-  if(CHRONO_TICK_TOP_VALUE == 0U) { \
-    return CHRONO_ERROR_TICK_TOP_ZERO; \
-  } else if(CHRONO_TICK_TO_NANOSECOND_COEF == 0U) { \
-    return CHRONO_ERROR_TICK_TO_NS_ZERO; \
-  } else if((out_) == NULL) { \
-    return CHRONO_ERROR_TICK_PTR_ERROR; \
-  } else if(((rounding_) != CHRONO_ROUND_DOWN) && ((rounding_) != CHRONO_ROUND_UP) && \
-            ((rounding_) != CHRONO_ROUND_NEAREST)) { \
-    return CHRONO_ERROR_INVALID_ROUNDING; \
-  } else if(((unit_) % CHRONO_PERIOD_NS_) == 0U) { \
-    const uint32_t factor = CHRONO_DIVISOR_((unit_) / CHRONO_PERIOD_NS_); \
-    if((value_) > CHRONO_TOP_ / factor) { \
-      return CHRONO_ERROR_TIME_OUT_OF_RANGE; \
-    } \
-    *(out_) = (tick_t)((value_) * factor); \
-    return CHRONO_OK; \
-  } else if((CHRONO_PERIOD_NS_ % (unit_)) == 0U) { \
-    const uint32_t divisor = CHRONO_DIVISOR_(CHRONO_PERIOD_NS_ / (unit_)); \
-    return fChrono_RoundTicks_((value_) / divisor, (value_) % divisor, divisor, (rounding_), (out_)); \
-  } else if(((2UL * (unit_)) % CHRONO_PERIOD_NS_) == 0U) { \
-    return fChrono_HalfTicks_((value_), CHRONO_HALVES_(unit_), CHRONO_TOP_ / CHRONO_HALVES_(unit_), \
-                              (rounding_), (out_)); \
-  } else { \
-    return fChrono_ScaleTicks_((value_), (unit_), CHRONO_PERIOD_NS_, (rounding_), (out_)); \
-  } \
-} while(0)
-/** @endcond */
-
 /**
- * @name Unsigned durations to ticks
- * @brief Round to ticks, then require a result in [0, TOP]. Zero is valid.
- * @return CHRONO_OK on success. A zero TOP or tick period, NULL output,
- *         invalid rounding mode or out-of-range result returns the corresponding
- *         CHRONO_ERROR_* code and leaves the destination unchanged.
+ * @name Integer durations to ticks
+ * @brief Multiply by nanoseconds per unit, then divide by the tick period.
+ * @pre The duration in nanoseconds must fit in uint64_t, even with full
+ *      assertions. The truncated tick count must not exceed TOP.
+ * @return Whole ticks. With CHRONO_USE_FULL_ASSERT, a result above TOP
+ *         returns zero, which is also a valid tick count.
  * @{
  */
-/** @brief Convert nanoseconds to ticks. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_NsToTicks(uint64_t timeNs, eChronoRounding rounding, tick_t *pTicks) {
-  CHRONO_TO_TICKS_(timeNs, 1U, rounding, pTicks);
+/** @brief Convert nanoseconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_NsToTicks(uint64_t timeNs) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const uint64_t ticks = timeNs / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(ticks > CHRONO_TICK_TOP_VALUE) {
+    return 0U;
+  }
+#endif
+  return (tick_t)ticks;
 }
 
-/** @brief Convert microseconds to ticks. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_UsToTicks(uint64_t timeUs, eChronoRounding rounding, tick_t *pTicks) {
-  CHRONO_TO_TICKS_(timeUs, 1000U, rounding, pTicks);
+/** @brief Convert microseconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_UsToTicks(uint64_t timeUs) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const uint64_t ticks = timeUs * 1000U / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(ticks > CHRONO_TICK_TOP_VALUE) {
+    return 0U;
+  }
+#endif
+  return (tick_t)ticks;
 }
 
-/** @brief Convert milliseconds to ticks. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_MsToTicks(uint64_t timeMs, eChronoRounding rounding, tick_t *pTicks) {
-  CHRONO_TO_TICKS_(timeMs, 1000000UL, rounding, pTicks);
+/** @brief Convert milliseconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_MsToTicks(uint64_t timeMs) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const uint64_t ticks = timeMs * 1000000U / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(ticks > CHRONO_TICK_TOP_VALUE) {
+    return 0U;
+  }
+#endif
+  return (tick_t)ticks;
 }
 
-/** @brief Convert seconds to ticks. */
-CHRONO_STATIC_INLINE chrono_res_t fChrono_SToTicks(uint64_t timeS, eChronoRounding rounding, tick_t *pTicks) {
-  CHRONO_TO_TICKS_(timeS, 1000000000UL, rounding, pTicks);
+/** @brief Convert seconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_SToTicks(uint64_t timeS) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const uint64_t ticks = timeS * 1000000000U / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(ticks > CHRONO_TICK_TOP_VALUE) {
+    return 0U;
+  }
+#endif
+  return (tick_t)ticks;
 }
+
 /** @} */
 
-#undef CHRONO_TO_TICKS_
-#undef CHRONO_HALVES_
-#undef CHRONO_TOP_
-#undef CHRONO_PERIOD_NS_
-#undef CHRONO_DIVISOR_
+/**
+ * @name Floating-point durations to ticks
+ * @brief Discard the fractional tick after conversion in double.
+ * @pre Finite nonnegative duration with a truncated result in [0, TOP].
+ * @return Whole ticks. With CHRONO_USE_FULL_ASSERT, invalid values return
+ *         zero. Test the range before casting, since 2^64 cannot fit in
+ *         uint64_t and some 64-bit TOP values are not exact in double.
+ * @{
+ */
+/* Exclusive upper bound for a safe double-to-uint64_t conversion. */
+#define CHRONO_UINT64_LIMIT_ 18446744073709551616.0
+
+/** @brief Convert fractional nanoseconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_NsToTicksDouble(double timeNs) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const double ticks = timeNs / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
+    return 0U;
+  }
+  const uint64_t whole = (uint64_t)ticks;
+  return (whole <= CHRONO_TICK_TOP_VALUE) ? (tick_t)whole : (tick_t)0U;
+#else
+  return (tick_t)ticks;
+#endif
+}
+
+/** @brief Convert fractional microseconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_UsToTicksDouble(double timeUs) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const double ticks = timeUs * 1000.0 / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
+    return 0U;
+  }
+  const uint64_t whole = (uint64_t)ticks;
+  return (whole <= CHRONO_TICK_TOP_VALUE) ? (tick_t)whole : (tick_t)0U;
+#else
+  return (tick_t)ticks;
+#endif
+}
+
+/** @brief Convert fractional milliseconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_MsToTicksDouble(double timeMs) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const double ticks = timeMs * 1000000.0 / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
+    return 0U;
+  }
+  const uint64_t whole = (uint64_t)ticks;
+  return (whole <= CHRONO_TICK_TOP_VALUE) ? (tick_t)whole : (tick_t)0U;
+#else
+  return (tick_t)ticks;
+#endif
+}
+
+/** @brief Convert fractional seconds to whole ticks. */
+CHRONO_STATIC_INLINE tick_t fChrono_SToTicksDouble(double timeS) {
+  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
+    return 0U;
+  }
+#endif
+  const double ticks = timeS * 1000000000.0 / nsPerTick;
+#ifdef CHRONO_USE_FULL_ASSERT
+  if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
+    return 0U;
+  }
+  const uint64_t whole = (uint64_t)ticks;
+  return (whole <= CHRONO_TICK_TOP_VALUE) ? (tick_t)whole : (tick_t)0U;
+#else
+  return (tick_t)ticks;
+#endif
+}
+#undef CHRONO_UINT64_LIMIT_
+/** @} */
 /** @} */ //End of TICK_ARITHMETIC
 
 /** @defgroup DELAY
