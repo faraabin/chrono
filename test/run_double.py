@@ -44,9 +44,6 @@ def vectors(case, stats):
             stats[1] += int(q != t)
         yield f"{u} {bits} {q} {t}"
 
-    if not ns or not top:
-        yield "4 0 0 0"
-        return
     for u, scale in enumerate(SCALES):
         values = [0., -0., -1., -math.ulp(0.), math.nan, math.inf, -math.inf,
                   math.ulp(0.), sys.float_info.min, sys.float_info.max,
@@ -98,7 +95,6 @@ if __name__ == "__main__":
     cases = [Case("VARIABLE", "UP" if i % 2 else "DOWN", f"{p}U", w, top, i == 3 or bool((i+j)%2))
              for w in (8, 16, 32, 64) for j, p in enumerate(PERIODS)
              for i, top in enumerate((1, 199, 2**w-3, 2**w-1))]
-    cases.extend([Case("VARIABLE", "UP", "0U"), Case("VARIABLE", "DOWN", "1U", top=0)])
     cases.extend(Case("VARIABLE", "UP", f"{p}U", 64, MAX-1)
                  for p in (9, 1125, 3125000, 2**31, 2**32-2))
     with ThreadPoolExecutor(args.jobs) as pool:

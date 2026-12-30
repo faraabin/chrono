@@ -22,12 +22,6 @@ static void checkPair(tick_t t, tick_t d, tick_t sum, tick_t difference) {
 
 int main(void) {
   const uint64_t top = CHRONO_TICK_TOP_VALUE;
-  if(!top || !CHRONO_TICK_TO_NANOSECOND_COEF) {
-    for(unsigned u = 0; u < 4; ++u) {
-      assert(toTicks[u](1000U) == 0U);
-    }
-    return 0;
-  }
   tick_t a = 0, b = 1;
   assert(fChrono_AddTicks(a++, b--) == 1U && a == 1U && b == 0U);
   assert(fChrono_SubtractTicks(a--, b++) == 1U && a == 0U && b == 1U);

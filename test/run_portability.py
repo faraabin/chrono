@@ -13,6 +13,37 @@ STANDARDS = ("c++98", "c++11", "c++17", "c++20")
 MODULES = ("chrono.c", "hr/chrono_hr.c", "long/chrono_long.c", "fn/chrono_fn.c")
 
 
+def check_config(directory):
+    """Test the base header alone, with and without runtime assertions."""
+    invalid = {
+        "CHRONO_TICK_TOP_VALUE": ("0U", "(-1)", "1.5", None),
+        "CHRONO_TICK_TO_NANOSECOND_COEF": ("0U", "(-1)", "4294967296ULL", "0.5", None),
+        "CHRONO_TICK_TYPE": ("0", "3", "UNKNOWN_SOURCE", None),
+        "CHRONO_TICK_COUNTERMODE": ("2", "(-1)", None),
+    }
+    source = '#include "chrono.h"\n'
+    count = 0
+    for full in (True, False):
+        name, config = configuration("chrono", Case("VARIABLE", "UP", "4294967295U", 16, 65535, full))
+        for compiler, lang, standard in ((CC, "c", "c11"), (CXX, "c++", "c++98")):
+            cmd = [compiler, "-x", lang, "-std=" + standard, "-I.", "-I", ROOT, "-fsyntax-only", "-"]
+            # Prove the same compiler accepts a valid header before testing failures.
+            (directory / name).write_text(config, encoding="utf-8")
+            subprocess.run(cmd, input=source, cwd=directory, text=True, check=True, timeout=30)
+            for key, values in invalid.items():
+                for value in values:
+                    bad = config + f"\n#undef {key}\n"
+                    if value is not None:
+                        bad += f"#define {key} {value}\n"
+                    (directory / name).write_text(bad, encoding="utf-8")
+                    result = subprocess.run(cmd, input=source, cwd=directory, text=True,
+                                            capture_output=True, timeout=30)
+                    if result.returncode == 0 or "error:" not in result.stderr:
+                        raise AssertionError((lang, full, key, value, result.stderr))
+                    count += 1
+    print("PASS", count, "invalid configurations rejected")
+
+
 def check(directory):
     def run(*args):
         subprocess.run(args, cwd=directory, check=True, timeout=30)
@@ -21,6 +52,7 @@ def check(directory):
         name, text = configuration(module, case)
         (directory / name).write_text(text, encoding="utf-8")
 
+    check_config(directory)
     shutil.copyfile(TEST / "host/faraabin_stub.h", directory / "faraabin.h")
     flags = ["-pedantic-errors", "-I.", "-I", ROOT]
     exe = directory / "check.exe"
@@ -40,7 +72,7 @@ def check(directory):
                 run(exe)
                 print("PASS", source, language, standard)
 
-    for mode, ns in [("UP", "1000U"), ("DOWN", "1000U"), ("UP", "0U")]:
+    for mode, ns in [("UP", "1000U"), ("DOWN", "1000U")]:
         configure("chrono", Case("VARIABLE", mode, ns, 64, 2**64 - 1))
         run(CC, "-std=c11", "-Werror=division-by-zero", *flags, ROOT / "chrono.c", TEST / "host/test_chrono_tick64.c",
             "-o", exe)

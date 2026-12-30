@@ -17,8 +17,6 @@ PERIODS = (1, 10, 100, 125, 250, 400, 500, 1000, 2000, 10000, 333, 2**32 - 1)
 
 
 def vectors(width, top, ns, full=True):
-    if not top or not ns:
-        return
     rng = random.Random((top << 32) + ns)
     if top > 255:
         edges = (0, 1, top - 1, top)
@@ -48,7 +46,7 @@ def vectors(width, top, ns, full=True):
 
 def check(case, cc, opt):
     width, top, ns, mode = case
-    full = mode == "UP" or not ns or not top
+    full = mode == "UP"
     name, config = configuration("chrono", Case("VARIABLE", mode, f"{ns}U", width, top, full))
     with tempfile.TemporaryDirectory() as work:
         path = Path(work)
@@ -73,7 +71,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     cases = [(w, top, ns, mode) for w in (8, 16, 32, 64)
              for top in (1, 199, 2**w - 3, 2**w - 1) for ns in PERIODS for mode in MODES]
-    cases.extend([(32, 0, 100, "UP"), (32, 199, 0, "DOWN")])
     with ThreadPoolExecutor(args.jobs) as pool:
         total = sum(pool.map(lambda c: check(c, args.cc, args.opt), cases))
     print(f"O{args.opt}: {len(cases)} configurations, {total} integer conversions passed")

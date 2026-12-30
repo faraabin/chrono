@@ -185,31 +185,20 @@
 #include "chrono.h"
 
 /* Private macro -------------------------------------------------------------*/
-/* Init rejects zero. Keep the constant divisor valid even in that error build. */
-#define TICKS_PER_UNIT_(ns_) ((ns_) / ((CHRONO_TICK_TO_NANOSECOND_COEF != 0U) ? CHRONO_TICK_TO_NANOSECOND_COEF : 1U))
+/* chrono.h verifies that the configured period is a positive integer. */
+#define TICKS_PER_UNIT_(ns_) ((ns_) / (CHRONO_TICK_TO_NANOSECOND_COEF))
 
-/**
- * @brief Define GET_TICK_() macro for internal use.
- * 
- */
+/* chrono.h admits only the two supported tick sources and directions. */
 #if (CHRONO_TICK_TYPE == TICK_TYPE_VARIABLE)
-# if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
-#   define GET_TICK_()  (*(_chrono.pTickValue))
-# elif (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_DOWN)
-#   define GET_TICK_()  (CHRONO_TICK_TOP_VALUE - (*(_chrono.pTickValue)))
-# else
-#   define GET_TICK_()  ((tick_t)0)
-# endif
-#elif (CHRONO_TICK_TYPE == TICK_TYPE_FUNCTION)
-# if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
-#   define GET_TICK_()  (_chrono.GetTickValue())
-# elif (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_DOWN)
-#   define GET_TICK_()  (CHRONO_TICK_TOP_VALUE - (_chrono.GetTickValue()))
-# else
-#   define GET_TICK_()  ((tick_t)0)
-#endif
+# define READ_RAW_TICK_() (*(_chrono.pTickValue))
 #else
-# define GET_TICK_()    ((tick_t)0)
+# define READ_RAW_TICK_() (_chrono.GetTickValue())
+#endif
+
+#if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
+# define GET_TICK_() READ_RAW_TICK_()
+#else
+# define GET_TICK_() (CHRONO_TICK_TOP_VALUE - READ_RAW_TICK_())
 #endif
 
 /**
@@ -324,7 +313,7 @@ CHRONO_STATIC_INLINE uint64_t fGetContinuousTime(uint32_t factor);
  *       This approach provides an efficient and accurate way to track time intervals and perform time-related operations in your embedded system.
  * 
  * @param tickValue Pointer to the memory location that contains the tick value.
- * @retval initStatus: returns 0 if successful and 1 if it fails.
+ * @retval CHRONO_OK on success or CHRONO_ERROR_TICK_PTR_ERROR for a NULL source.
  */
 chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
   
@@ -333,14 +322,6 @@ chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
   _chrono.InitMs = FALSE;
   _chrono.InitSec = FALSE;
 
-  if(CHRONO_TICK_TOP_VALUE == 0U) {
-    return CHRONO_ERROR_TICK_TOP_ZERO;      /* MISRA 2012 Rule 15.5 deviation */
-  }
-
-  if(CHRONO_TICK_TO_NANOSECOND_COEF == 0U) {
-    return CHRONO_ERROR_TICK_TO_NS_ZERO;    /* MISRA 2012 Rule 15.5 deviation */
-  }
-  
   if(tickValue == NULL) {
     return CHRONO_ERROR_TICK_PTR_ERROR;     /* MISRA 2012 Rule 15.5 deviation */
   }
@@ -376,7 +357,7 @@ chrono_res_t fChrono_Init(volatile tick_t *tickValue) {
  *       ensuring accurate and efficient timekeeping. Whether you're using a timer or a custom tick generator, this flexibility enables precise time measurements in your embedded system.
  * 
  * @param fpTickValue Pointer to the function that returns tick value.
- * @retval initStatus: returns 0 if successful and 1 if it fails.
+ * @retval CHRONO_OK on success or CHRONO_ERROR_TICK_PTR_ERROR for a NULL source.
  */
 chrono_res_t fChrono_Init(fpTick_t fGetTickValue) {
 
@@ -385,14 +366,6 @@ chrono_res_t fChrono_Init(fpTick_t fGetTickValue) {
   _chrono.InitMs = FALSE;
   _chrono.InitSec = FALSE;
 
-  if(CHRONO_TICK_TOP_VALUE == 0U) {
-    return CHRONO_ERROR_TICK_TOP_ZERO; /* MISRA 2012 Rule 15.5 deviation */
-  }
-
-  if(CHRONO_TICK_TO_NANOSECOND_COEF == 0U) {
-    return CHRONO_ERROR_TICK_TO_NS_ZERO; /* MISRA 2012 Rule 15.5 deviation */
-  }
-  
   if(fGetTickValue == NULL) {
     return CHRONO_ERROR_TICK_PTR_ERROR; /* MISRA 2012 Rule 15.5 deviation */
   }
@@ -539,10 +512,8 @@ chrono_res_t fChrono_SetTimeS(double timeS, tick_t *pTickValue) {
      rawTick back to whatever raw value the actual tick generator needs to hold. */
 #if (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_UP)
   *pTickValue = rawTick;
-#elif (CHRONO_TICK_COUNTERMODE == TICK_COUNTERMODE_DOWN)
-  *pTickValue = (tick_t)(_chrono.TickTopValue - rawTick);
 #else
-  *pTickValue = rawTick;
+  *pTickValue = (tick_t)(_chrono.TickTopValue - rawTick);
 #endif
 
   /* Keep the continuous-maker state consistent with the raw tick the user is about to write, so the next call
@@ -723,10 +694,6 @@ uint32_t fChrono_GetTickToNsCoef(void) {
     
     return _chrono.GetTickValue;
   }
-
-#else
-
-  #error "CHRONO_TICK_TYPE must be defined"
 
 #endif
 

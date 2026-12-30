@@ -50,6 +50,28 @@ typedef timeS_type  timeS_t;
 typedef timeMs_type timeMs_t;
 typedef timeUs_type timeUs_t;
 
+/** @cond INTERNAL */
+/* Fixed settings must be integer expressions understood by the preprocessor. */
+#if !defined(CHRONO_TICK_TOP_VALUE) || (CHRONO_TICK_TOP_VALUE <= 0)
+  #error "CHRONO_TICK_TOP_VALUE must be greater than zero"
+#endif
+
+#if !defined(CHRONO_TICK_TO_NANOSECOND_COEF) || (CHRONO_TICK_TO_NANOSECOND_COEF <= 0) || \
+    (CHRONO_TICK_TO_NANOSECOND_COEF > 0xFFFFFFFFUL)
+  #error "CHRONO_TICK_TO_NANOSECOND_COEF must be between 1 and 4294967295"
+#endif
+
+#if !defined(CHRONO_TICK_COUNTERMODE) || \
+    ((CHRONO_TICK_COUNTERMODE != TICK_COUNTERMODE_UP) && (CHRONO_TICK_COUNTERMODE != TICK_COUNTERMODE_DOWN))
+  #error "CHRONO_TICK_COUNTERMODE must be TICK_COUNTERMODE_UP or TICK_COUNTERMODE_DOWN"
+#endif
+
+#if !defined(CHRONO_TICK_TYPE) || \
+    ((CHRONO_TICK_TYPE != TICK_TYPE_VARIABLE) && (CHRONO_TICK_TYPE != TICK_TYPE_FUNCTION))
+  #error "CHRONO_TICK_TYPE must be TICK_TYPE_VARIABLE or TICK_TYPE_FUNCTION"
+#endif
+/** @endcond */
+
 /**
  * @brief Define result type & value of chrono functions.
  * 
@@ -57,6 +79,7 @@ typedef timeUs_type timeUs_t;
 typedef uint8_t chrono_res_t;
 
 #define CHRONO_OK                       (0U)
+/* Reserved for source compatibility. Invalid fixed settings now fail to build. */
 #define CHRONO_ERROR_TICK_TOP_ZERO      (1U)
 #define CHRONO_ERROR_TICK_TO_NS_ZERO    (2U)
 #define CHRONO_ERROR_TICK_PTR_ERROR     (3U)
@@ -203,7 +226,7 @@ typedef struct {
  * 
  * @param tickValue If module is configured with TICK_TYPE_VARIABLE, pointer to the memory location that contains the tick value,
  *                  otherwise pointer to the function that returns tick value.
- * @retval initStatus: returns 0 if successful and 1 if it fails.
+ * @retval CHRONO_OK on success or CHRONO_ERROR_TICK_PTR_ERROR for a NULL source.
  */
 
 #if (CHRONO_TICK_TYPE == TICK_TYPE_VARIABLE)
@@ -214,10 +237,6 @@ typedef struct {
   
   typedef tick_t(*fpTick_t)(void);
   chrono_res_t fChrono_Init(fpTick_t fGetTickValue);
-
-#else
-
-  #error "CHRONO_TICK_TYPE must be defined"
 
 #endif
 /** @} */ //End of INIT_FUNCTION
@@ -411,10 +430,6 @@ uint32_t fChrono_GetTickToNsCoef(void);
 
   fpTick_t fChrono_GetTickPointer(void);
 
-#else
-
-  #error "CHRONO_TICK_TYPE must be defined"
-
 #endif
 
 /**
@@ -529,13 +544,7 @@ CHRONO_STATIC_INLINE double fChrono_TicksToS(tick_t ticks) {
  */
 /** @brief Convert nanoseconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_NsToTicks(uint64_t timeNs) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const uint64_t ticks = timeNs / nsPerTick;
+  const uint64_t ticks = timeNs / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(ticks > CHRONO_TICK_TOP_VALUE) {
     return 0U;
@@ -546,13 +555,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_NsToTicks(uint64_t timeNs) {
 
 /** @brief Convert microseconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_UsToTicks(uint64_t timeUs) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const uint64_t ticks = timeUs * 1000U / nsPerTick;
+  const uint64_t ticks = timeUs * 1000U / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(ticks > CHRONO_TICK_TOP_VALUE) {
     return 0U;
@@ -563,13 +566,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_UsToTicks(uint64_t timeUs) {
 
 /** @brief Convert milliseconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_MsToTicks(uint64_t timeMs) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const uint64_t ticks = timeMs * 1000000U / nsPerTick;
+  const uint64_t ticks = timeMs * 1000000U / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(ticks > CHRONO_TICK_TOP_VALUE) {
     return 0U;
@@ -580,13 +577,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_MsToTicks(uint64_t timeMs) {
 
 /** @brief Convert seconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_SToTicks(uint64_t timeS) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const uint64_t ticks = timeS * 1000000000U / nsPerTick;
+  const uint64_t ticks = timeS * 1000000000U / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(ticks > CHRONO_TICK_TOP_VALUE) {
     return 0U;
@@ -611,13 +602,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_SToTicks(uint64_t timeS) {
 
 /** @brief Convert fractional nanoseconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_NsToTicksDouble(double timeNs) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const double ticks = timeNs / nsPerTick;
+  const double ticks = timeNs / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
     return 0U;
@@ -631,13 +616,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_NsToTicksDouble(double timeNs) {
 
 /** @brief Convert fractional microseconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_UsToTicksDouble(double timeUs) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const double ticks = timeUs * 1000.0 / nsPerTick;
+  const double ticks = timeUs * 1000.0 / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
     return 0U;
@@ -651,13 +630,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_UsToTicksDouble(double timeUs) {
 
 /** @brief Convert fractional milliseconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_MsToTicksDouble(double timeMs) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const double ticks = timeMs * 1000000.0 / nsPerTick;
+  const double ticks = timeMs * 1000000.0 / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
     return 0U;
@@ -671,13 +644,7 @@ CHRONO_STATIC_INLINE tick_t fChrono_MsToTicksDouble(double timeMs) {
 
 /** @brief Convert fractional seconds to whole ticks. */
 CHRONO_STATIC_INLINE tick_t fChrono_SToTicksDouble(double timeS) {
-  const uint32_t nsPerTick = CHRONO_TICK_TO_NANOSECOND_COEF;
-#ifdef CHRONO_USE_FULL_ASSERT
-  if((nsPerTick == 0U) || (CHRONO_TICK_TOP_VALUE == 0U)) {
-    return 0U;
-  }
-#endif
-  const double ticks = timeS * 1000000000.0 / nsPerTick;
+  const double ticks = timeS * 1000000000.0 / (CHRONO_TICK_TO_NANOSECOND_COEF);
 #ifdef CHRONO_USE_FULL_ASSERT
   if(!((ticks >= 0.0) && (ticks < CHRONO_UINT64_LIMIT_))) {
     return 0U;

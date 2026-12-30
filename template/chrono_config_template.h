@@ -29,6 +29,8 @@ extern "C" {
 #include <stdint.h>
 
 /* Exported defines ----------------------------------------------------------*/
+/* Use integer preprocessor expressions for source, direction, TOP and period.
+ * Choose an unsigned 8/16/32/64-bit tick_type wide enough to hold TOP. */
 /**
   * @brief Selects the method to read the current tick: from a memory address (hardware tick) or by calling a function (software tick).
   *
@@ -80,6 +82,7 @@ extern "C" {
  * @brief Enable runtime checks on conversion results. Integer inputs must
  *        fit in uint64_t after scaling to nanoseconds in both modes.
  *        With checks disabled, callers must also ensure valid inputs and range.
+ *        This switch does not disable build-time configuration validation.
  * 
  */
 #define CHRONO_USE_FULL_ASSERT

@@ -11,11 +11,6 @@ static const convert_t convert[] = {
 };
 
 int main(void) {
-  if(!CHRONO_TICK_TOP_VALUE || !CHRONO_TICK_TO_NANOSECOND_COEF) {
-    for(unsigned u = 0; u < 4; ++u) {
-      assert(convert[u](1000.) == 0U);
-    }
-  }
   unsigned unit;
   uint64_t bits, base, original;
   while(scanf("%u %" SCNu64 " %" SCNu64 " %" SCNu64,
